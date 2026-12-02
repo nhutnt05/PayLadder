@@ -31,7 +31,7 @@ import {
   type SessionPermissions,
   type TokenSymbol,
 } from "@payladder/chain";
-import { baseToDecimal } from "./amount.js";
+import { fromBase as baseToDecimal } from "@payladder/core";
 import { chainLabel, DEFAULT_EXPIRY, ownerContext, parseExpiry } from "./common.js";
 import { buildMainnetPermissions, MAINNET_DEFAULT_REACTOR } from "./policy.mainnet.js";
 import { buildSepoliaPermissions } from "./policy.sepolia.js";

@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@payladder/chain": "workspace:*",
+    "@payladder/core": "workspace:*",
     "zod": "^4.6.7"
   }
 }

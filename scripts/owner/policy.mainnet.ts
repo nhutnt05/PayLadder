@@ -6,7 +6,7 @@
 // The docs show no argument constraints (spender / recipient), so approve and transfer are
 // scoped by contract + method only. Residual risk: docs/00 PL-WAL-06.
 import type { Address, SessionPermissions, TokenInfo } from "./types.js";
-import { decimalToBase } from "./amount.js";
+import { toBase as decimalToBase } from "@payladder/core";
 
 /** Textile LimitOrderReactor from the hackathon brief. TO VERIFY against quote.reactor (Q-TX-7). */
 export const MAINNET_DEFAULT_REACTOR: Address = "0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3";

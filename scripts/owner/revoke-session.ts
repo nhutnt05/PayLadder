@@ -20,7 +20,7 @@ import {
   verifyTag,
   type SessionLeg,
 } from "@payladder/chain";
-import { baseToDecimal } from "./amount.js";
+import { fromBase as baseToDecimal } from "@payladder/core";
 import { chainLabel, ownerContext } from "./common.js";
 
 const { values } = parseArgs({

@@ -1,6 +1,5 @@
 import { TOKENS } from "@payladder/chain";
 import { describe, expect, it } from "vitest";
-import { baseToDecimal, decimalToBase } from "../../owner/amount.js";
 import { parseExpiry, parseOwnerEnv } from "../../owner/common.js";
 import {
   APPROVE_SIGNATURE,
@@ -10,30 +9,6 @@ import {
   USDT_DAILY_CAP,
 } from "../../owner/policy.mainnet.js";
 import { buildSepoliaPermissions, SEPOLIA_INERT_TARGET } from "../../owner/policy.sepolia.js";
-
-describe("decimalToBase / baseToDecimal", () => {
-  it.each([
-    ["60000", 6, 60_000_000_000n],
-    ["12.5", 6, 12_500_000n],
-    ["0.01", 2, 1n],
-    ["0", 18, 0n],
-    ["1", 18, 10n ** 18n],
-    ["100", 2, 10_000n],
-  ])("%s @%i decimals -> %s", (s, d, want) => {
-    expect(decimalToBase(s, d)).toBe(want);
-    expect(decimalToBase(baseToDecimal(want, d), d)).toBe(want);
-  });
-
-  it.each(["-1", "1e3", "1.", ".5", "", " 1", "01", "1,000", "0x10", "NaN", "1.001"])("rejects %j at 2 decimals", (s) => {
-    expect(() => decimalToBase(s, 2)).toThrow();
-  });
-
-  it("formats base units", () => {
-    expect(baseToDecimal(40_000_000n, 6)).toBe("40");
-    expect(baseToDecimal(1n, 2)).toBe("0.01");
-    expect(baseToDecimal(10n ** 16n, 18)).toBe("0.01");
-  });
-});
 
 describe("mainnet policy", () => {
   const input = {

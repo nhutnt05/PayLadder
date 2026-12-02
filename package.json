@@ -1,0 +1,12 @@
+{
+  "name": "payladder",
+  "private": true,
+  "description": "AI agent that pays overseas freelancers in their local stablecoin on Celo, within owner-set Altana session-key limits.",
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "lint": "pnpm -r lint"
+  }
+}

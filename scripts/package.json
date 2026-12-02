@@ -5,11 +5,16 @@
   "description": "Operator and owner CLI scripts, run with tsx. No build output.",
   "type": "module",
   "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests"
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "tsx": "^4.23.15",
     "typescript": "catalog:",
     "vitest": "catalog:"
+  },
+  "dependencies": {
+    "@payladder/chain": "workspace:*"
   }
 }

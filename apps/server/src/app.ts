@@ -1,0 +1,87 @@
+// Fastify app factory. No listen() here: tests use app.inject(), server.ts binds the port.
+import cors from "@fastify/cors";
+import type { PrismaClient } from "@prisma/client";
+import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
+import { ADMIN_HEADER, passwordMatches } from "./auth.js";
+import { installErrorHandler } from "./errors.js";
+import { auditRoutes } from "./routes/audit.js";
+import { obligationRoutes } from "./routes/obligations.js";
+import { recipientRoutes } from "./routes/recipients.js";
+import { settingsRoutes } from "./routes/settings.js";
+
+export const API_PREFIX = "/api/v1";
+
+export interface AppDeps {
+  prisma: PrismaClient;
+  /** Values scrubbed from audit output wherever they appear (admin password, Textile key). */
+  secrets: readonly string[];
+  now: () => Date;
+}
+
+export interface BuildAppOptions {
+  prisma: PrismaClient;
+  adminPassword: string;
+  /** Extra secret values to scrub from audit output. */
+  extraSecrets?: readonly string[];
+  webOrigin?: string;
+  now?: () => Date;
+  logger?: FastifyServerOptions["logger"];
+}
+
+export interface RouteEntry {
+  method: string;
+  url: string;
+}
+
+declare module "fastify" {
+  interface FastifyInstance {
+    /** Every route registered, for the append-only test. */
+    routeTable: RouteEntry[];
+  }
+}
+
+export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> {
+  const app = Fastify({ logger: opts.logger ?? false });
+  const routeTable: RouteEntry[] = [];
+  app.decorate("routeTable", routeTable);
+  app.addHook("onRoute", (r) => {
+    for (const m of [r.method].flat()) routeTable.push({ method: m, url: r.url });
+  });
+
+  installErrorHandler(app);
+
+  await app.register(cors, {
+    origin: opts.webOrigin ?? "http://localhost:3000",
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allowedHeaders: ["content-type", ADMIN_HEADER],
+  });
+
+  // Auth: everything except GET /health and CORS preflights needs the admin password.
+  app.addHook("onRequest", async (req, reply) => {
+    if (req.method === "OPTIONS") return;
+    if (req.url.split("?")[0] === "/health") return;
+    if (!passwordMatches(req.headers[ADMIN_HEADER], opts.adminPassword)) {
+      return reply.code(401).send({ error: { code: "unauthorized", message: `missing or wrong ${ADMIN_HEADER} header` } });
+    }
+  });
+
+  app.get("/health", async () => ({ ok: true }));
+
+  const deps: AppDeps = {
+    prisma: opts.prisma,
+    secrets: [opts.adminPassword, ...(opts.extraSecrets ?? [])],
+    now: opts.now ?? (() => new Date()),
+  };
+  await app.register(
+    async (api) => {
+      await api.register(recipientRoutes(deps));
+      await api.register(obligationRoutes(deps));
+      await api.register(auditRoutes(deps));
+      await api.register(settingsRoutes(deps));
+    },
+    { prefix: API_PREFIX },
+  );
+
+  await app.ready();
+  return app;
+}

@@ -24,6 +24,9 @@
 | Q-RULE-2 | Sponsored gas is fine; they count signers and authorisers. | hackathon FAQ |
 | Q-TX-7 (part) | Decimals read onchain 2 Dec 2026: USD₮ 6, cNGN 6, IDRX **2**, wARS/wBRL/wMXN/wCOP 18; `symbol()` matches each brief address. Reactor address still open (Q-TX-7 below). | `scripts/check-tokens.ts` on Celo mainnet |
 | Q-TAG-4 | `parseAttribution(input)` returns `undefined` when there is no tag (SDK 1.2.0 `dist/attribution.d.ts`); `appCode` codes follow `/^[a-z0-9_]{1,32}$/`, sent as `altana,<codes…>`. | docs.altana.network/sdk/attribution + SDK 1.2.0 types |
+| Q-ALT-2 | Method scoping: `permissions.calls` entries are `{ to }`, `{ signature }` or `{ signature, to }` (AND). `signature` is a signature string such as `"transfer(address,uint256)"`, or the raw 4-byte hex selector. **No argument constraints** (spender / recipient) are documented. | docs.altana.network/concepts/sessions, SDK 1.2.0 `CallPermission` |
+| Q-ALT-9 | When `feeToken` is a token already in `spend`, the SDK adds no extra cap: relay fees count against our 40 USD₮/day cap. Tokens not yet capped get `feeSpendLimit` (default 1 whole token/day). | SDK 1.2.0 `internal/feeTokenSelection.js` `addFeeSpendCaps` |
+| Q-ALT-12 | Celo Sepolia first grant needs ≈ 0.378 S-CELO (registration fee ≈ 0.189 S-CELO, charged twice). | `grant-session.ts --network sepolia --dry-run`, 2 Dec 2026 |
 | Q-X402-1 | Altana wallets can pay x402 (`fetchWithX402`, `x402Tokens`), but x402 payments carry no tag and caps are checked off-chain only. Decision: x402 moved to LATER. | docs.celo.org + FAQ |
 
 ## B. Still open
@@ -41,11 +44,10 @@
 
 | ID | P | Question | Why |
 |---|---|---|---|
-| Q-ALT-2 | P0 | Exact `permissions.calls` shape for **method** scoping (selector field name)? Can arguments be constrained (e.g. `approve` spender = reactor only, `transfer` recipient ∈ set)? | PL-WAL-01, attack (a) |
 | Q-ALT-4 | P1 | Confirm `execute(session, calls[])` runs calls atomically and in order (approve must land before the swap). Is there a simulate/dry-run call in the SDK? | PL-FX-03, PL-OPS-01 |
 | Q-ALT-7 | P0 | Can a smart wallet produce Textile's `takerProof` (EIP-712 `TakerControl`) via ERC-1271, e.g. with `approveSignatureChecker`? Only needed if we get no Textile API key. | Q-TX-8 |
-| Q-ALT-9 | P1 | How does `feeToken: USDT` interact with an existing USD₮ `spend` entry: does it add a separate cap or share ours? | Cap sizing |
-| Q-ALT-11 | **P0** | SDK 1.2.0 `createClient` has an `agentIdentity` option, **on by default** (`dist/client.d.ts`): after a new wallet's first admin action the SDK registers the wallet in the chain's ERC-8004 agent registry in a separate transaction (`false` turns it off; an object sets `{ name, description, image, endpoint }`). `createPayladderAltanaClient()` currently does not set it. Team decision before D1-A3 (first grant): keep default, pass `{ name: "PayLadder", … }`, or `false` and register in D2-A2? Ask Altana: is that auto-registration tx tagged with our `appCode`, and does it count as "registered from the agent's wallet" (Q-ID-1)? Not on docs.altana.network/sdk/setup or /attribution. | PL-CMP-02, PL-CMP-04 |
+| Q-ALT-11 | **P0** | SDK 1.2.0 `createClient` has an `agentIdentity` option, **on by default** (`dist/client.d.ts`): after a new wallet's first admin action the SDK registers the wallet in the chain's ERC-8004 agent registry in a separate transaction (`false` turns it off; an object sets `{ name, description, image, endpoint }`). Only `execute` and `grantSession` trigger it (not revoke). **Current default in D1-A3: `grant-session.ts` passes `agentIdentity: false`** unless run with `--agent-identity`. Team decision: keep default, pass `{ name: "PayLadder", … }`, or `false` and register in D2-A2? Ask Altana: is that auto-registration tx tagged with our `appCode`, and does it count as "registered from the agent's wallet" (Q-ID-1)? Not on docs.altana.network/sdk/setup or /attribution. | PL-CMP-02, PL-CMP-04 |
+| Q-TAG-5 | **P0** | In SDK 1.2.0 only `execute`/`quoteExecute` receive the `appCode` tag (`dist/client.js`); `grantSession`, `revokeSession` and the ERC-8004 auto-registration do not. So our grant and revoke txs are **not tagged** with `celo_…`, which conflicts with PL-CMP-04 ("every mainnet tx we originate carries our code") and with the D1-A3 done-when ("grant tx tagVerified: true"). Ask organizers: are owner grant/revoke txs exempt, or must they be tagged? Ask Altana: can grant/revoke carry `appCode`? | PL-CMP-04 |
 | Q-ALT-10 | P2 | Does the SDK's ERC-8004 helper register from the wallet via the session or the admin? | PL-CMP-02 |
 
 ### Textile FX

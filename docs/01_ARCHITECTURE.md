@@ -153,12 +153,14 @@ sequenceDiagram
 ## 6. Session policy (granted on the owner machine)
 
 ```ts
-// Shape per docs.altana.network/sdk/grant-session (F2–F5). Method-level entries TO VERIFY in /concepts/sessions.
+// Shape per docs.altana.network/sdk/grant-session and /concepts/sessions (confirmed 2 Dec 2026):
+// { to, signature } = that method on that contract only. No argument constraints exist.
+// Implemented in scripts/owner/policy.mainnet.ts.
 permissions: {
   calls: [
-    { to: USDT },            // approve(reactor, …) only, if method scoping is supported
-    { to: TEXTILE_REACTOR }, // the selector used by transactions.swap.data
-    { to: CNGN }, { to: WBRL } /* …each local token in use: transfer only */,
+    { to: USDT, signature: "approve(address,uint256)" },  // any spender (no argument scoping)
+    { to: TEXTILE_REACTOR, signature: "0x<swap selector>" }, // first 4 bytes of transactions.swap.data
+    { to: CNGN, signature: "transfer(address,uint256)" },  // …each local token in use
   ],
   spend: [
     { token: USDT, limit: 40n * 10n ** 6n, period: "day" },
@@ -166,7 +168,7 @@ permissions: {
     // one entry per local token in use, sized the same way
   ],
 },
-feeToken: USDT,
+feeToken: USDT,   // relay fees share the 40 USD₮/day cap above (no extra cap is added, Q-ALT-9)
 expiry: <after 11 Dec 2026, e.g. 31 Dec 2026 00:00 UTC>,
 ```
 
@@ -174,7 +176,7 @@ Daily periods reset at 00:00 UTC (07:00 ICT). A session can spend a full cap jus
 
 ## 7. Configuration and secrets
 
-`.env` (gitignored): `CELO_RPC_URL`, `ATTRIBUTION_CODE`, `ALTANA_WALLET_ADDRESS`, `SESSION_PRIVATE_KEY`, `SESSION_JSON_PATH` (output of `serializeSession`), `TEXTILE_API_KEY` (preferred, F13), `ADMIN_PASSWORD`, `DRY_RUN=true`, `MAINNET_ARMED=false`. The owner's admin key is **not** in this file; it lives only on the owner machine for `grant-session.ts` / `revoke-session.ts`.
+`.env` (gitignored): `CELO_RPC_URL`, `ATTRIBUTION_CODE`, `ALTANA_WALLET_ADDRESS`, `SESSION_KEY_PATH` (file holding the session private key, mode 600, default `.session/agent.key`; the key is never in `.env`), `SESSION_JSON_PATH` (`serializeSession` output in an envelope, default `.session/agent.session.json`), `TEXTILE_API_KEY` (preferred, F13), `ADMIN_PASSWORD`, `DRY_RUN=true`, `MAINNET_ARMED=false`. The owner's admin key is **not** in this file; it lives only on the owner machine for `grant-session.ts` / `revoke-session.ts`.
 
 Token registry `packages/chain/tokens.mainnet.ts` (addresses from the hackathon brief; decimals read onchain at boot by `assertDecimals()`). All 7 decimals and `symbol()` values confirmed on mainnet on 2 Dec 2026 with `scripts/check-tokens.ts` (forno.celo.org). Note IDRX has **2** decimals.
 

@@ -27,6 +27,8 @@
 | Q-ALT-2 | Method scoping: `permissions.calls` entries are `{ to }`, `{ signature }` or `{ signature, to }` (AND). `signature` is a signature string such as `"transfer(address,uint256)"`, or the raw 4-byte hex selector. **No argument constraints** (spender / recipient) are documented. | docs.altana.network/concepts/sessions, SDK 1.2.0 `CallPermission` |
 | Q-ALT-9 | When `feeToken` is a token already in `spend`, the SDK adds no extra cap: relay fees count against our 40 USD₮/day cap. Tokens not yet capped get `feeSpendLimit` (default 1 whole token/day). | SDK 1.2.0 `internal/feeTokenSelection.js` `addFeeSpendCaps` |
 | Q-ALT-12 | Celo Sepolia first grant needs ≈ 0.378 S-CELO (registration fee ≈ 0.189 S-CELO, charged twice). | `grant-session.ts --network sepolia --dry-run`, 2 Dec 2026 |
+| Q-TX-1b | Textile RFQ serves **Celo 42220**: keyless previews priced USD₮ → cNGN (2,000 cNGN = 1.388075 USD₮) and USD₮ → IDRX (25,000 IDRX = 1.358021 USD₮). The rfq.html examples only show chain 56. | `scripts/quote-probe.ts`, 2 Dec 2026, `docs/evidence/quotes/` |
+| Q-TX-6b | Rates feed: `GET https://api.textilecredit.com/tickers?ticker_id=USDT_NGN` (unversioned, no auth), decimal-string `bid`/`ask`/`last_price`, target per base (NGN per USD₮). `bid` = net-of-fees rate for selling USD₮. `/pairs` lists USDT_NGN, USDT_WARS, USDT_WBRL, USDT_IDR, USDT_MXN, USDT_COP, … | fx-docs.textilecredit.com/api/rates.html, `GET /pairs` 2 Dec 2026 |
 | Q-X402-1 | Altana wallets can pay x402 (`fetchWithX402`, `x402Tokens`), but x402 payments carry no tag and caps are checked off-chain only. Decision: x402 moved to LATER. | docs.celo.org + FAQ |
 
 ## B. Still open
@@ -45,7 +47,7 @@
 | ID | P | Question | Why |
 |---|---|---|---|
 | Q-ALT-4 | P1 | Confirm `execute(session, calls[])` runs calls atomically and in order (approve must land before the swap). Is there a simulate/dry-run call in the SDK? | PL-FX-03, PL-OPS-01 |
-| Q-ALT-7 | P0 | Can a smart wallet produce Textile's `takerProof` (EIP-712 `TakerControl`) via ERC-1271, e.g. with `approveSignatureChecker`? Only needed if we get no Textile API key. | Q-TX-8 |
+| Q-ALT-7 | P0 | Textile **does** verify `takerProof` from smart accounts via onchain EIP-1271 (and ERC-6492 for counterfactual ones) (authentication.html). Still open on the Altana side: can the wallet answer `isValidSignature` for a session-key signature (SDK says session signatures are accepted only from contracts approved with `approveSignatureChecker`), or must the admin key sign? Note: a verified proof grants ~12 h but is bound to the caller (session or client IP), so it must be sent from the agent server. Only needed without a Textile API key; `TextileFxProvider.request()` currently refuses without one. | Q-TX-8 |
 | Q-ALT-11 | **P0** | SDK 1.2.0 `createClient` has an `agentIdentity` option, **on by default** (`dist/client.d.ts`): after a new wallet's first admin action the SDK registers the wallet in the chain's ERC-8004 agent registry in a separate transaction (`false` turns it off; an object sets `{ name, description, image, endpoint }`). Only `execute` and `grantSession` trigger it (not revoke). **Current default in D1-A3: `grant-session.ts` passes `agentIdentity: false`** unless run with `--agent-identity`. Team decision: keep default, pass `{ name: "PayLadder", … }`, or `false` and register in D2-A2? Ask Altana: is that auto-registration tx tagged with our `appCode`, and does it count as "registered from the agent's wallet" (Q-ID-1)? Not on docs.altana.network/sdk/setup or /attribution. | PL-CMP-02, PL-CMP-04 |
 | Q-TAG-5 | **P0** | In SDK 1.2.0 only `execute`/`quoteExecute` receive the `appCode` tag (`dist/client.js`); `grantSession`, `revokeSession` and the ERC-8004 auto-registration do not. So our grant and revoke txs are **not tagged** with `celo_…`, which conflicts with PL-CMP-04 ("every mainnet tx we originate carries our code") and with the D1-A3 done-when ("grant tx tagVerified: true"). Ask organizers: are owner grant/revoke txs exempt, or must they be tagged? Ask Altana: can grant/revoke carry `appCode`? | PL-CMP-04 |
 | Q-ALT-10 | P2 | Does the SDK's ERC-8004 helper register from the wallet via the session or the admin? | PL-CMP-02 |
@@ -55,9 +57,9 @@
 | ID | P | Question | Why |
 |---|---|---|---|
 | Q-TX-8 | **P0** | Can we get a **partner API key** today for Celo mainnet? (Avoids `takerProof` from a smart wallet.) | PL-FX-01 |
-| Q-TX-7 | P1 | Reactor address for Celo in your address book (decimals answered onchain, see §A). | PL-FX-06 |
-| Q-TX-9 | P1 | `rateRay` orientation (buy per sell, or sell per buy) and the exact Rates feed response. | PL-FX-02 |
-| Q-TX-10 | P2 | Is liquidity live for USD₮ → cNGN / wBRL / IDRX at $1–30 sizes? | Small-money plan |
+| Q-TX-7 | P1 | Reactor address for Celo (decimals answered onchain, see §A). Not returned by preview; the first `quote-probe.ts --firm` prints `quote.reactor` and the swap selector. Compare with the brief's `0xa9AA…35b3`. | PL-FX-06 |
+| Q-TX-9 | P1 | `rateRay` orientation: **strong live evidence for sell-per-buy in whole-token units, pre-fee** (cNGN: 6.93899e23 / 1e27 = 0.000694 USD₮ per cNGN ≈ 1/1441; IDRX (2 decimals): 5.431e22 / 1e27 = 5.43e-5 USD₮ per IDRX ≈ 1/18413, which rules out base units). Not documented, so `RATE_RAY_ORIENTATION` stays `UNVERIFIED`; set it to `SELL_PER_BUY` once Textile confirms or the team accepts this evidence. (Rates feed response: answered, see §A.) | PL-FX-02 |
+| Q-TX-10 | P2 | Liquidity: cNGN and IDRX preview OK at ~$1.4 (preview `availableBuyAmount` for cNGN ≈ 5,848 cNGN ≈ $4, so larger cNGN payouts may get no_quote). wBRL untested. | Small-money plan |
 
 ### Internal (team decides)
 

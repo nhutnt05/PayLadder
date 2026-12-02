@@ -1,12 +1,33 @@
 # 00 — Project Overview: PayLadder
 
-> **Status:** design draft v0.1, 30 Nov 2026. Replaces the RunwayMind overview (Avalanche Fuji, 9–15 Nov 2026).
+> **Status:** design v0.2, 1 Dec 2026. Updated after reading the official Textile FX, Altana and Celo docs and the hackathon FAQ. Replaces v0.1 (30 Nov).
 > **Hackathon:** Celo "Agents Open for Business". Submissions close **Mon 7 Dec 2026, 09:00 GMT (16:00 ICT)**.
 > **Tracks targeted:** (1) Stablecoin Corridors (Textile FX) and (2) Altana Smart Agentic Wallets. A project can win in at most two tracks, and these two share one money flow.
 > **Code rule:** all code is written from 20 Nov 2026 in a **new repository**. Nothing is copied or ported from the RunwayMind repo. Only ideas, algorithms and requirements are reused, and they are re-specified here.
-> **Convention:** `TO VERIFY: <link>` marks every sponsor SDK, endpoint, address or behaviour we have not confirmed from official docs. No code may depend on a TO VERIFY item until someone has checked it and replaced the marker with the confirmed fact and the date.
+> **Convention:** facts confirmed from official docs are listed in §0 with their source. `TO VERIFY` marks what is still unconfirmed. No code may depend on a `TO VERIFY` item until someone has checked it, replaced the marker with the fact, and added the date.
 
 ---
+
+## 0. Confirmed integration facts (checked 1 Dec 2026)
+
+| # | Fact | Source |
+|---|---|---|
+| F1 | Altana is live on Celo mainnet (42220). SDK `@altananetwork/sdk` exports `CELO` and `CELO_SEPOLIA` (11142220) from 1.0.0. Use `^1.2.0`. | docs.celo.org/build/agents/altana.md |
+| F2 | A session has a spend cap **per token per fixed UTC period** (day from 00:00 UTC, week from Monday, month from the 1st), an allowlist of **contracts and methods**, and an expiry. A call outside them **reverts**. A revoked session cannot be reactivated. Caps cannot be raised: grant a new session. | docs.celo.org/build/agents/altana.md |
+| F3 | Spend `limit` is in the token's smallest unit. USD₮ on Celo uses 6 decimals. Relay fees are paid **out of the session's spend cap**; pass `feeToken` (USD₮) and leave headroom. | docs.altana.network/sdk/grant-session |
+| F4 | `permissions.calls` omitted = unrestricted. Always set both `calls` and `spend`. | docs.altana.network/sdk/grant-session |
+| F5 | The KeyStore registration fee is paid in **CELO**, also when relay fees are paid in USD₮. A new wallet pays it twice on its first grant. Keep some CELO in the wallet. | docs.celo.org/build/agents/altana.md |
+| F6 | Altana tags every `execute` with ERC-8021: `createClient({ chains:[CELO], appCode:["payladder","celo_<our code>"] })`. In a batch the tag goes on the **last call that has data**. `parseAttribution(tx.input)` reads it back. Session keys send the same tag. | docs.altana.network/sdk/attribution |
+| F7 | Persist a session as `serializeSession(session)` (no secret) plus the session private key stored separately. Never `JSON.stringify` a `Session`. | docs.altana.network/sdk/grant-session |
+| F8 | Textile FX corridors live on Celo: cNGN, wARS, wBRL, wMXN, wCOP, IDRX ↔ USDT (and others). | fx-docs.textilecredit.com |
+| F9 | Textile RFQ v2: `POST /v2/rfq/preview` (indicative, no taker), `POST /v2/rfq/request` (firm, bound to `taker`), `POST /v2/rfq/{id}/submit`, `GET /v2/rfq/{id}`, `POST /v2/rfq/{id}/cancel`. Base URL `https://api.textilecredit.com/v2`. | fx-docs.textilecredit.com/api/v2/rfq.html |
+| F10 | We are the taker: approve `takerPays` of the sell token to `quote.reactor`, then **send `transactions.swap`** from the taker wallet. Makers only sign orders. Output lands in the **taker** wallet; there is no recipient field. | same |
+| F11 | Exact-output is supported (`buyAmount`). Minimum size ≈ **$1** notional on mainnet. | same |
+| F12 | Firm quote TTL ≤ **60 s** (`expiresAt` can be sooner). `request` can block up to ~70 s: client timeout **75 s**. `claimToken` is returned once; store it. | same |
+| F13 | Without an API key, the first firm request needs `takerProof`, an EIP-712 signature by the taker wallet. With a partner API key (`Authorization: Bearer`), no proof is needed. | same |
+| F14 | USD₮-style tokens reject `approve(nonzero → nonzero)`: reset to 0 first. | same |
+| F15 | Hackathon FAQ: request Textile quotes and append **our** tag; if using a Textile API key, leave `includeAttribution` **off** so ours is the only tag. x402 payments do not carry tags yet. | hackathon FAQ |
+| F16 | Hackathon FAQ: an independent user is a wallet outside the team **and not funded by us or our main funder**. Sponsored gas is fine: they count signers and authorisers. | hackathon FAQ |
 
 ## 1. One-line pitch
 
@@ -24,123 +45,126 @@ Small teams such as studios, agencies and early startups increasingly hire freel
 
 PayLadder keeps a list of **obligations**: who is paid, in which local stablecoin, how much, and when. Shortly before each due date the agent:
 
-1. requests a **Textile FX RFQ quote** for USD₮ → the recipient's local stablecoin (cNGN / IDRX / wARS / wBRL / wMXN / wCOP);
-2. converts **just in time**, only the amount needed, so the team never holds more local currency than it must pay out;
-3. pays the **named external recipient**;
-4. writes every decision and transaction to an **audit log** with Celoscan links.
+1. shows the owner a **Textile preview price** and a maximum USD₮ cost (APPROVE mode), or checks it against the owner's rules (AUTO mode);
+2. requests a **firm Textile quote** for the exact local amount, and executes it **immediately** (the quote lives ≤ 60 s);
+3. converts and pays in **one Altana batch**: `approve → swap → transfer to recipient`, so the local stablecoin never rests in the wallet;
+4. writes every decision and transaction to an **audit log** with Celoscan links and the decoded attribution tag.
 
-The agent acts from the owner's **non-custodial Altana smart wallet** under a **session key**. The key has an onchain **spend cap**, a **contract allowlist** and an **expiry**, and the owner can **revoke it in one transaction**. If the agent's server or key is compromised, the attacker can do no more than the owner already allowed, and the owner can cut them off with one click.
+The agent acts from the owner's **non-custodial Altana smart wallet** under a **session key**. The key has onchain **spend caps per token** (USD₮ and each local token), a **contract-and-method allowlist** and an **expiry**, and the owner can **revoke it in one transaction**. If the agent's server or key is compromised, the attacker can do no more than the owner already allowed, and the owner can cut them off at once.
 
 Every mainnet transaction carries the hackathon **attribution tag**. The agent has an **ERC-8004 identity**.
 
 ### Cash Ladder (simplified from RunwayMind)
 
-RunwayMind's Cash Ladder invested idle capital and pulled it back before deadlines. PayLadder keeps only the timing idea:
-
 | Concept | PayLadder meaning |
 |---|---|
-| Obligation | `recipient`, `localToken`, `amountLocal` (integer base units), `dueAt`, `kind` (`PAYROLL` / `INVOICE` / `GRANT`), optional recurrence |
+| Obligation | `recipient`, `localToken`, `amountLocal` (integer base units), `dueAt`, `kind` (`PAYROLL` / `INVOICE` / `GRANT`), `maxUsdt` |
 | Conversion window | Convert no earlier than `dueAt − leadTime` (default 24 h) and no later than `dueAt − safetyMargin` (default 2 h) |
-| Hold rule | The local-stablecoin balance after a payout must be ≤ dust tolerance. We never pre-buy local currency for later obligations. |
-| Runway | One number: `floor(USD₮ balance ÷ average daily USD₮ outflow of the next 30 days)` in days. No scenarios and no stress tests. |
+| Hold rule | Conversion and payout happen in the same batch, so the local balance after a payout is ≤ dust. We never pre-buy local currency. |
+| Runway | One number: `floor(USD₮ balance ÷ average daily USD₮ outflow of the next 30 days)` in days. |
 
 ## 4. Named-user story
 
-> ⚠️ **TO FILL by 3 Dec.** Judges score "named user with a real job done" at 25% in *both* tracks. The persona below is a placeholder that shows the shape of the story. It must be replaced by a **real person outside the team** who agrees to be named and receives a real payment for real work. Do not present the persona as real.
+> ⚠️ **TO FILL by 3 Dec.** Judges score "named user with a real job done" at 25% in *both* tracks. The persona below is a placeholder. It must be replaced by **real people outside the team** who agree to be named and receive a real payment for real work. Do not present the persona as real.
 
-**Persona (placeholder):** *Minh runs a 4-person design studio in Ho Chi Minh City. The studio keeps its cash in USD₮. Every two weeks Minh pays Tunde, a front-end developer in Lagos who wants naira for rent and groceries, and once a month Ana, an illustrator in São Paulo who wants reais. Minh currently pays both by hand, converts late, and does not want to give a bot the keys to the treasury.*
+**Persona (placeholder):** *Minh runs a 4-person design studio in Ho Chi Minh City. The studio keeps its cash in USD₮. Every two weeks Minh pays Tunde, a front-end developer in Lagos who wants naira, and once a month Ana, an illustrator in São Paulo who wants reais. Minh pays both by hand today and does not want to give a bot the keys to the treasury.*
 
 **Job done with PayLadder:**
-1. Minh connects their Altana smart wallet and grants the PayLadder agent a session key: **≤ 100 USD₮ per 7 days, only the Textile FX and payout-token contracts, expires 31 Dec**.
-2. Minh adds Tunde's invoice: **25,000 cNGN, due Thu 4 Dec**.
-3. On 3 Dec the agent gets a Textile quote, converts just enough USD₮ to cNGN, and pays Tunde before the due date. Minh sees the payment, the rate, the fee and the Celoscan link in the audit log.
+1. Minh's Altana wallet grants the PayLadder agent a session key: **≤ 40 USD₮ per day, ≤ the matching amount of cNGN and wBRL per day, only USD₮ `approve`, Textile reactor and token `transfer`, expires 31 Dec**.
+2. Minh adds Tunde's invoice: **25,000 cNGN, due Fri 4 Dec**.
+3. On 3 Dec Minh approves the preview ("≤ 18.50 USD₮"). The agent gets a firm quote, converts and pays Tunde in one transaction. Minh sees the rate, fee and Celoscan link in the audit log.
 4. Minh revokes the key in one transaction whenever they want.
 
-**Forced-conversion guard:** each recipient must *choose* their local stablecoin and have a credible use for it (for example, spending it locally or off-ramping). If a recipient prefers USD₮, we do not convert "for the track". That recipient does not count toward Corridors.
+**Independent-user rules (F16):**
+- Recipients use **their own existing wallets**. We do not create wallets for them and **never send them CELO or any token for gas**.
+- The **payer** (wallet owner) is ideally a real small team outside ours that funds its own Altana wallet. A team member as payer is the fallback (Q-RULE-3).
+- **Forced-conversion guard:** each recipient chooses their local stablecoin and has a real use for it. A recipient who prefers USD₮ is paid in USD₮ and does not count toward Corridors.
 
 ## 5. Scope and requirements
 
-Requirement IDs use the form `PL-<AREA>-<nn>`. Priorities: **MUST** = required for eligibility or the core demo; **SHOULD** = strongly improves the score; **COULD** = only if MUST and SHOULD are done by 5 Dec.
+Requirement IDs use `PL-<AREA>-<nn>`. **MUST** = required for eligibility or the core demo. **SHOULD** = strongly improves the score. **COULD** = only if MUST and SHOULD are done by 5 Dec evening. **LATER** = pitch only.
 
 ### 5.1 Hackathon compliance (all MUST)
 
 | ID | Requirement | Source rule |
 |---|---|---|
-| PL-CMP-01 | All counted activity happens on **Celo mainnet (chain 42220)**. Celo Sepolia may be used for development only. | G1 |
-| PL-CMP-02 | The agent is registered on **ERC-8004** *from the agent's wallet*, and the registration tx is tagged. Which address counts as "the agent's wallet" (Altana smart wallet or session-key signer) is an open question (Q-ID-1). Identity Registry per Celo docs: `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432`. TO VERIFY: https://docs.celo.org/build-on-celo/build-with-ai/8004 | G2 |
+| PL-CMP-01 | All counted activity happens on **Celo mainnet (42220)**. Celo Sepolia (11142220) for Altana development only. | G1 |
+| PL-CMP-02 | The agent is registered on **ERC-8004 from the agent's wallet** = the **Altana smart wallet address**, through a tagged `execute`. Registry and method per docs.celo.org/build/agents/8004.md and docs.altana.network/sdk/erc8004 (TO VERIFY exact call). | G2 |
 | PL-CMP-03 | The GitHub repo is **public** from registration until judging, and contains only code written from 20 Nov 2026. | G3, G5 |
-| PL-CMP-04 | **Every** mainnet transaction we originate carries the attribution tag. The tag is applied in exactly one place, the wallet/transaction client factory, before the first transaction is sent. Code that sends a transaction without going through that factory fails CI (see PL-TAG-02). | G4 |
-| PL-CMP-05 | At least one **tagged Textile FX conversion** USD₮ → {cNGN, IDRX, wARS, wBRL, wMXN, wCOP} happens on mainnet **inside the real payout flow**, not as a standalone test. | Corridors |
-| PL-CMP-06 | Local-stablecoin payments reach at least one **named recipient outside the team**. | Corridors |
-| PL-CMP-07 | No arbitrage, no self-trading, no acting as a Textile maker. Conversion is **one-way USD₮ → local only**, sized to an obligation. We never convert local → USD₮ and never fill our own orders. | Corridors |
-| PL-CMP-08 | The agent acts from a **non-custodial Altana smart wallet** under a **session key the owner grants**, with spend cap, contract allowlist and expiry **enforced onchain**, and **revocable in one transaction**. | Altana |
-| PL-CMP-09 | Our traction claims exclude gas paid by a sponsor or paymaster. | G7 |
+| PL-CMP-04 | **Every** mainnet transaction we originate carries our attribution code. Agent transactions get it from the Altana client's `appCode` (F6). The Altana client is created in exactly one factory. | G4 |
+| PL-CMP-05 | At least one **tagged Textile FX conversion** USD₮ → {cNGN, IDRX, wARS, wBRL, wMXN, wCOP} on mainnet **inside the real payout flow**. Whether a batch whose tag sits on the final `transfer` counts as a tagged conversion is **Q-TAG-3 (P0)**. | Corridors |
+| PL-CMP-06 | Local-stablecoin payments reach at least one **named independent recipient** (F16). | Corridors |
+| PL-CMP-07 | No arbitrage, no self-trading, no acting as a Textile maker. Conversion is **one-way USD₮ → local**, sized to an obligation, and paid out in the same batch. | Corridors |
+| PL-CMP-08 | The agent acts from a **non-custodial Altana smart wallet** under a **session key** granted by the owner, with spend caps, allowlist and expiry **enforced onchain**, revocable in one transaction. | Altana |
+| PL-CMP-09 | Submission explains who pays gas/relay fees (the wallet, in USD₮) and that recipients are not funded by us. | G7, F16 |
 
 ### 5.2 Product requirements
 
 | ID | Priority | Requirement |
 |---|---|---|
 | **Obligations** | | |
-| PL-OBL-01 | MUST | Owner creates, edits and cancels obligations (recipient, local token, amount in local units, due date, kind, memo). Validated with zod. Amounts are stored as integer base-unit strings. |
-| PL-OBL-02 | MUST | Recipients are a separate entity: name, country, payout address, preferred local token, and an `external: true/false` flag (team member or not). Only the owner can add or change a payout address, and every change is audited. |
-| PL-OBL-03 | SHOULD | Recurring obligations (every N days, monthly). The next instance is created when the current one is paid. |
-| PL-OBL-04 | MUST | Obligation states: `SCHEDULED → QUOTED → CONVERTED → PAID`, or `FAILED` / `CANCELLED` / `SKIPPED_DRY_RUN`. Every transition is logged. |
+| PL-OBL-01 | MUST | Owner creates, edits and cancels obligations (recipient, local token, amount in local units, due date, kind, memo, `maxUsdt`). Validated with zod. Amounts stored as integer base-unit strings. |
+| PL-OBL-02 | MUST | Recipients: name, country, payout address, chosen token, `external`, `consentToBeNamed`, `fundedByTeam=false` attestation. Only the admin can add or change an address; every change is audited. |
+| PL-OBL-03 | COULD | Recurring obligations. |
+| PL-OBL-04 | MUST | States: `SCHEDULED → AWAITING_APPROVAL → APPROVED → EXECUTING → PAID`, or `FAILED` / `CANCELLED` / `SKIPPED_DRY_RUN`. Every transition is logged. |
 | **FX and payout (Corridors)** | | |
-| PL-FX-01 | MUST | Requests a Textile FX RFQ quote for the exact local amount needed, plus a configurable dust buffer. TO VERIFY quote API, request/response shape and whether exact-output quotes exist: <Textile FX docs link — obtain from hackathon page / Textile office hours> |
-| PL-FX-02 | MUST | Rejects a quote if the rate deviates from a reference rate by more than `maxDeviationBps` (default 150), if it expires before submission, or if the total USD₮ cost exceeds the obligation's `maxUsdt`. The reference source is TO VERIFY; candidates are a second Textile quote or a public FX feed. |
-| PL-FX-03 | MUST | Executes the conversion through Textile (LimitOrderReactor `0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3`, TO VERIFY on Celoscan and in Textile docs) from the Altana wallet under the session key. |
-| PL-FX-04 | MUST | Just-in-time window: the conversion runs only within `[dueAt − leadTime, dueAt − safetyMargin]`. If the conversion fails, the agent retries with a fresh quote until `dueAt − safetyMargin`, then marks the obligation FAILED and alerts the owner. |
-| PL-FX-05 | MUST | Pays the recipient the exact `amountLocal`. If Textile can settle the output directly to the recipient, use that: one tx, and no local balance ever sits in the wallet (Q-TX-3). Otherwise, run swap → transfer, batched in one user operation if Altana supports batching. |
-| PL-FX-06 | MUST | Integer base-unit math only (bigint), no floats. Token decimals are **read onchain at startup** and must match the config, or the agent refuses to start. USD₮ is expected to use 6 decimals and wFIAT 18; cNGN and IDRX decimals are TO VERIFY. Rounding always favours the recipient for the payout amount and the owner for the cost cap. |
-| PL-FX-07 | SHOULD | Two corridors in production (cNGN plus one of wBRL / IDRX / wMXN / wCOP / wARS), chosen by where we have a real recipient. Ship one corridor first. |
+| PL-FX-01 | MUST | Preview with `POST /v2/rfq/preview` (exact-output `buyAmount`) for display and approval; firm quote with `POST /v2/rfq/request` (`taker` = Altana wallet) only at execution time. Client timeout 75 s. Store `rfqId` and `claimToken`. |
+| PL-FX-02 | MUST | Reject a firm quote if `takerPays > approvedMaxUsdt`, if `takerPays > obligation.maxUsdt`, if the rate deviates from the reference by more than `maxDeviationBps` (default 150), or if less than 15 s remain before `expiresAt`. Reference = Textile Rates feed (fx-docs.textilecredit.com/api/rates.html, TO VERIFY shape) or the latest preview. |
+| PL-FX-03 | MUST | Execute in **one Altana `execute` batch**: `[approve(reactor, 0) if allowance > 0] → approve(reactor, takerPays) → transactions.swap → localToken.transfer(recipient, amountLocal)`. Send `transactions.swap.data` exactly as returned. Then `POST /submit` with the tx hash. |
+| PL-FX-04 | MUST | JIT window `[dueAt − leadTime, dueAt − safetyMargin]`. A rejected or expired quote is retried with a fresh firm quote (back off on `no_makers_online`, honour `retryAfterMs`) until `dueAt − safetyMargin`, then `FAILED` plus owner alert. |
+| PL-FX-05 | MUST | After the batch, the wallet's local-token balance is ≤ dust. Any excess (exact-output rounding) is reported in the audit log, never converted back. |
+| PL-FX-06 | MUST | Integer base-unit math only (bigint). Decimals **read onchain at startup**, asserted against config; the agent refuses to start on a mismatch. |
+| PL-FX-07 | SHOULD | Second corridor in production, chosen by recipient #2. |
 | **Bounded agent (Altana)** | | |
-| PL-WAL-01 | MUST | Owner UI to **grant** a session key: spend cap (amount + period), contract allowlist (USD₮, Textile contracts, payout tokens; ERC-8004 registry only if needed), expiry. The SDK is TO VERIFY: <Altana docs link — obtain from hackathon page / Altana office hours> |
-| PL-WAL-02 | MUST | Owner UI to **revoke** the session key in one transaction, with its Celoscan link. After revocation the agent detects the failure, stops, and logs `SESSION_REVOKED`. |
-| PL-WAL-03 | MUST | The agent signs only with the session key. The owner key never reaches the server. |
-| PL-WAL-04 | MUST | Off-chain pre-checks mirror the onchain limits (remaining cap, allowlist, expiry) so the agent does not send transactions that would fail. **These pre-checks are a convenience, not the security boundary.** The demo must show onchain enforcement with the pre-checks disabled. |
-| PL-WAL-05 | MUST | **Compromised-agent demo:** a script uses the leaked session key to try (a) a USD₮ transfer to an attacker address, (b) a call to a contract that is not allowlisted, (c) a spend above the cap, (d) any call after the owner revokes. All four must be rejected onchain or by the wallet's validation, with evidence (revert reason or bundler rejection plus a link). |
-| PL-WAL-06 | SHOULD | Recipient restriction. If Altana can restrict token `transfer` recipients, allowlist only registered recipients. If it cannot, document the residual risk honestly: a compromised key could send up to the cap in local stablecoin to any address. The JIT hold rule keeps that balance near zero. A tiny custom contract is a fallback only if it is strictly needed (see Architecture §6). |
-| PL-WAL-07 | SHOULD | Mode switch: **APPROVE** (the owner clicks Approve on each planned payout; default for the first mainnet runs) or **AUTO** (the agent executes within the cap). |
-| **Attribution tag** | | |
-| PL-TAG-01 | MUST | The attribution tag (ERC-8021 data suffix, per Celo docs) is appended by the single transaction-client factory for every tx and user operation we originate. TO VERIFY package name, encoding, and how it applies to ERC-4337 user ops and to Textile fills sent by a maker: https://docs.celo.org/build-on-celo/attribution-tags |
-| PL-TAG-02 | MUST | Post-send verification: after every mainnet tx the agent decodes the tag from the mined tx and marks the audit row `tagVerified`. An untagged tx raises a critical alert and pauses AUTO mode. A CI lint rule forbids importing viem's `createWalletClient` outside the factory. |
+| PL-WAL-01 | MUST | Owner grants the session with the **admin key, never on the server** (CLI script run on the owner's machine). Policy: `calls` = USD₮ `approve`, Textile reactor (method TO VERIFY from `swap.data` selector), each local token `transfer`; `spend` = daily cap on USD₮ **and on every local token**; `feeToken` = USD₮; expiry. |
+| PL-WAL-02 | MUST | Owner revokes in one transaction (CLI script; web button SHOULD). The agent detects the revert/validation error, logs `SESSION_REVOKED` and stops. |
+| PL-WAL-03 | MUST | The agent signs only with the session key, restored with `deserializeSession`. The admin key never reaches the server. Do not run the Altana MCP server on the agent machine (it holds the admin key). |
+| PL-WAL-04 | MUST | Off-chain pre-checks mirror the limits, but are a convenience only. `PRECHECKS_DISABLED=true` must still be safe. |
+| PL-WAL-05 | MUST | **Compromised-agent demo:** with the session key, try (a) USD₮ `transfer` to an attacker, (b) a call to a non-allowlisted contract, (c) a local-token transfer above its cap, (d) any call after revoke. All four rejected, with evidence. |
+| PL-WAL-06 | MUST | Residual risk documented: a leaked key can move at most the remaining daily caps, to the allowlisted methods only. Per-token caps replace the old `PayoutRouter` idea (dropped). |
+| PL-WAL-07 | SHOULD | Modes: **APPROVE** (default; owner approves the preview and a max USD₮ cost) and **AUTO** (executes when `takerPays ≤ perPayoutMaxUsdt` and the deviation check passes). |
+| **Attribution** | | |
+| PL-TAG-01 | MUST | One factory `createPayladderAltanaClient()` passes `appCode: ["payladder", ATTRIBUTION_CODE]`. No other module calls the SDK's `createClient` or viem's `createWalletClient`; a test greps the source tree and fails if one does. |
+| PL-TAG-02 | MUST | After every mainnet tx, read it and run `parseAttribution(tx.input)`. Store `tagVerified` and the codes. An untagged tx raises a critical event and forces APPROVE mode. |
 | **Audit** | | |
-| PL-AUD-01 | MUST | Append-only audit log: timestamp, actor (`agent` / `owner` / `system`), action, inputs (quote id, rate, amounts), outputs, tx hash, Celoscan link, `tagVerified`, dry-run flag. |
-| PL-AUD-02 | MUST | The audit log is visible in the UI and exportable as JSON for the submission. |
-| PL-AUD-03 | SHOULD | Short LLM explanation for each payout decision, generated only from facts the engine has already computed. The LLM never produces amounts, addresses or calldata. |
+| PL-AUD-01 | MUST | Append-only audit log: timestamp, actor, action, inputs (rfqId, rate, amounts), tx hash, Celoscan link, `tagVerified`, dry-run flag. |
+| PL-AUD-02 | MUST | Audit log in the UI and exportable as JSON; `EVIDENCE.md` generated from it. |
+| PL-AUD-03 | COULD | LLM explanation built only from computed facts. Never touches amounts, addresses or calldata. |
 | **Safety and operations** | | |
-| PL-OPS-01 | MUST | **Dry-run mode** (`DRY_RUN=true` by default) runs the full flow: real quotes and simulation (`eth_call` / user-op simulation) with no broadcast. Mainnet broadcast requires `DRY_RUN=false` **and** `MAINNET_ARMED=true`. |
-| PL-OPS-02 | MUST | Small-amount limits in config: per-payout max 30 USD₮ and session cap ≤ 100 USD₮ per 7 days during the hackathon. |
-| PL-OPS-03 | MUST | The scheduler is idempotent: a crash or restart never double-pays. A payout acquires a DB lock on the obligation and checks onchain for a prior payout before it sends. |
-| PL-OPS-04 | SHOULD | Dashboard: upcoming obligations, next conversion time, USD₮ balance, runway in days, session-key status (cap used / remaining, expiry), and the audit log. |
-| **Optional bonus** | | |
-| PL-X402-01 | COULD | The agent pays for 1–2 services it really needs (for example, a reference FX rate or a notification/email service) over **x402** via the buy marketplace (usebuy.ai), **inside the Altana cap** and tagged. Blocked until Q-X402-1 (ERC-1271 / smart-wallet signatures) is answered. TO VERIFY: https://docs.celo.org/build-on-celo/build-with-ai/x402 |
-| PL-ID-02 | COULD | Self Agent ID for the agent. TO VERIFY: https://docs.celo.org/build-on-celo/build-with-ai/self-agent-id |
+| PL-OPS-01 | MUST | `DRY_RUN=true` by default: preview + firm quote + simulation, no broadcast (cancel the RFQ after). Broadcast needs `DRY_RUN=false` **and** `MAINNET_ARMED=true`. |
+| PL-OPS-02 | MUST | Hackathon limits: per-payout max 30 USD₮; USD₮ session cap ≤ 40/day; week budget ≤ 150 USD₮. |
+| PL-OPS-03 | MUST | No double pay: obligation row locked; a payout in `EXECUTING` after a restart is reconciled with `GET /v2/rfq/{id}` and the recipient's token transfer before any retry. |
+| PL-OPS-04 | SHOULD | Dashboard: upcoming obligations, next conversion time, USD₮ balance, runway, session status (cap used, expiry), audit log. |
+| PL-OPS-05 | MUST | Secrets only in `.env` (gitignored): session private key, Textile API key, attribution code. `.env.example` lists every variable with no values. |
+| **Optional** | | |
+| PL-ID-02 | COULD | Self Agent ID. |
+| PL-X402-01 | LATER | Paying a genuinely needed service over x402. Not tagged (F15), not needed for the reference rate (Textile has a rates feed). |
 
 ### 5.3 Out of scope
 
-Yield or investing of any kind, stress tests, multiple treasuries, SaaS onboarding, natural-language obligation entry, local → USD₮ conversion, fiat off-ramp, and non-listed corridors (VND, THB, PHP, and so on). See `REMOVED.md`.
+Yield or investing, stress tests, multiple treasuries, SaaS onboarding, natural-language entry, local → USD₮ conversion, fiat off-ramp, non-listed corridors (VND, THB, PHP …), the conditional `PayoutRouter` contract, SIWE. See `REMOVED.md`.
 
 ## 6. Mapping to judging criteria
 
-Both tracks use the same four criteria, each weighted 25%.
+Both tracks: four criteria, 25% each.
 
-| Criterion | Stablecoin Corridors (Textile FX) | Altana Smart Agentic Wallets | Requirements that deliver it |
+| Criterion | Stablecoin Corridors | Altana | Delivered by |
 |---|---|---|---|
-| **Quality of execution** | Quote → validate → convert → pay runs end-to-end on mainnet; correct decimals; JIT window; idempotent; dry-run | Session key with all four controls enforced onchain; one-tx revoke shown live; compromised-agent demo | PL-FX-01…06, PL-WAL-01…05, PL-OPS-01…03, PL-TAG-01…02 |
-| **Clear value proposition** | "Your freelancer gets naira or reais on the due date; you never touch FX or hold extra local currency" | "Delegate payroll to an agent without giving it your treasury" | §2–§4, PL-OPS-04 |
-| **Initial traction (tagged onchain activity)** | Real tagged USD₮ → local conversions inside payouts; the audit-log JSON lists each tx with `tagVerified` | Real tagged user ops from the session key; grant and revoke txs | PL-CMP-04/05, PL-TAG-02, PL-AUD-02 |
-| **Named user, real job done** | A named external recipient paid for real work (target: ≥ 2 payouts, ≥ 1 recipient by 4 Dec) | A named owner who granted the key (ideally not a team member) | PL-CMP-06, §4 |
+| **Quality of execution** | Preview → approve → firm quote → one-batch convert-and-pay on mainnet; exact output; correct decimals; JIT; no double pay | Per-token caps, method allowlist, expiry, one-tx revoke shown live; attack demo | PL-FX-*, PL-WAL-*, PL-OPS-* |
+| **Clear value proposition** | "Your freelancer gets naira or reais on the due date; you never hold extra local currency" | "Delegate payroll to an agent without giving it your treasury" | §2–§4 |
+| **Initial traction** | Tagged conversions inside real payouts; `EVIDENCE.md` with `tagVerified` | Tagged session-key transactions, grant and revoke | PL-CMP-04/05, PL-TAG-02, PL-AUD-02 |
+| **Named user, real job** | Named independent recipients paid for real work | Named owner who granted the key | PL-CMP-06, §4 |
 
-**Traction targets (realistic, small money):** first external payout by **4 Dec**; by 7 Dec, ≥ 3 tagged conversions, ≥ 2 external recipients, ≥ 1 corridor (stretch: 2), a recorded grant → payout → revoke cycle, and ERC-8004 registration.
+**Traction targets:** first independent payout by **Fri 4 Dec**; by 7 Dec ≥ 3 tagged conversions, ≥ 2 independent recipients, ≥ 1 corridor (stretch 2), a recorded grant → pay → attack → revoke cycle, ERC-8004 registration.
 
 ## 7. Risks
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Altana or Textile SDK not available or not documented in time | Blocks the MUST items | Ask on Day 0–1 (see `03_OPEN_QUESTIONS.md`); build behind interfaces so a fake works in tests |
-| Textile is a signed-order (reactor) model where the maker submits the fill tx | Our tag may not be on the conversion tx; the smart wallet must sign orders (ERC-1271) | Q-TX-1, Q-TAG-2. Highest-priority office-hours question |
-| No real external recipient | Lose 25% in both tracks | Start recruiting on Day 0; aim for 2–3 candidates; pay for small real jobs (translations, icons, code review) |
-| Real money lost to a bug | Small, bounded by the cap | Dry-run by default, APPROVE mode, per-payout max, session cap ≤ 100 USD₮ |
-| Mixed decimals (6 / 18 / unknown) | Wrong payout by 10¹² | Decimals read onchain plus config assert; property tests on conversion math |
-| Copied code from the old repo | Disqualification risk (G5) | Fresh repo and fresh history; no file copied from RunwayMind |
+| Tag on the final `transfer` (not on `swap.data`) is not credited as a Textile conversion | Corridors evidence weaker | Q-TAG-3 to DevRel on 1–2 Dec. Fallback: put the swap last in the batch and the transfer in a second tagged `execute` |
+| Smart wallet cannot produce `takerProof` | No firm quote without API key | Request a Textile partner API key now (F13) |
+| Altana relay latency eats the 60 s quote window | Expired quotes | Execute immediately after `request`; skip if < 15 s left; measure on Day 2 |
+| No real independent recipient | Lose 25% in both tracks | Recruit 2–3 now; pay for small real jobs |
+| Real money lost to a bug | Bounded by caps | Dry-run default, APPROVE mode, per-payout max, daily caps |
+| Mixed decimals | Wrong payout by 10¹² | Decimals read onchain + assert; table tests |
+| Copied code from the old repo | Disqualification | Fresh repo; no file copied |

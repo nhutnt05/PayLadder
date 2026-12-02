@@ -15,6 +15,7 @@
     "vitest": "catalog:"
   },
   "dependencies": {
-    "@payladder/chain": "workspace:*"
+    "@payladder/chain": "workspace:*",
+    "zod": "^4.6.7"
   }
 }

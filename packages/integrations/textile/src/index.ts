@@ -1,2 +1,4 @@
-// @payladder/textile — implemented in a later task (docs/04_AI_CODING_TASKS_DEC_2_6.md).
-export {};
+export * from "./types.js";
+export * from "./provider.js";
+export * from "./fake.js";
+export * from "./redact.js";

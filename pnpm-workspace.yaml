@@ -4,6 +4,11 @@ packages:
   - "packages/integrations/*"
   - "scripts"
 
+# pnpm 11 blocks dependency build scripts unless approved. esbuild (used by vitest and tsx)
+# runs a postinstall that checks its platform binary.
+allowBuilds:
+  esbuild: true
+
 # Shared dev-tool versions; packages reference them as "catalog:".
 # TypeScript stays on 5.x: the guard test uses the compiler API, and Next.js 14 targets TS 5.
 catalog:

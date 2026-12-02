@@ -2,3 +2,11 @@ packages:
   - "apps/*"
   - "packages/*"
   - "packages/integrations/*"
+  - "scripts"
+
+# Shared dev-tool versions; packages reference them as "catalog:".
+# TypeScript stays on 5.x: the guard test uses the compiler API, and Next.js 14 targets TS 5.
+catalog:
+  typescript: 5.9.3
+  vitest: 4.1.12
+  "@types/node": 22.20.7

@@ -3,10 +3,17 @@
   "private": true,
   "description": "AI agent that pays overseas freelancers in their local stablecoin on Celo, within owner-set Altana session-key limits.",
   "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@11.5.2",
   "engines": { "node": ">=22" },
   "scripts": {
     "build": "pnpm -r build",
     "test": "pnpm -r test",
-    "lint": "pnpm -r lint"
+    "typecheck": "pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

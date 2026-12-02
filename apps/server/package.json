@@ -6,15 +6,36 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate deploy",
+    "db:seed": "tsx src/seed-run.ts",
+    "dev": "prisma generate && prisma migrate deploy && tsx watch src/server.ts",
+    "start": "prisma migrate deploy && node dist/server.js",
+    "build": "prisma generate && tsc -p tsconfig.build.json",
+    "typecheck": "prisma generate && tsc -p tsconfig.json --noEmit",
+    "test": "prisma generate && vitest run"
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "prisma": "6.19.3",
+    "tsx": "^4.23.15",
     "typescript": "catalog:",
     "vitest": "catalog:"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@payladder/chain": "workspace:*",
+    "@payladder/core": "workspace:*",
+    "@prisma/client": "6.19.3",
+    "fastify": "^5.12.8",
+    "viem": "^2.58.8",
+    "zod": "^4.6.7"
   }
 }

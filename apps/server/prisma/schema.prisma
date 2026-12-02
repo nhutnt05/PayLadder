@@ -1,0 +1,128 @@
+// PayLadder data model. Source of truth: docs/01_ARCHITECTURE.md §5.
+// Money columns are String holding integer base units (validated /^[0-9]+$/ in src/validation.ts);
+// SQLite has no 256-bit integer and floats are forbidden. Enum-like columns are String checked by zod
+// (see src/domain.ts) so the same values live in one TypeScript place.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  // Default local file (apps/server/prisma/dev.db, gitignored). Overridden at runtime with
+  // DATABASE_URL or the `datasourceUrl` passed by tests.
+  url      = "file:./dev.db"
+}
+
+model Recipient {
+  id               Int          @id @default(autoincrement())
+  name             String
+  /// ISO 3166-1 alpha-2, e.g. "NG".
+  country          String
+  /// EIP-55 checksummed.
+  address          String
+  /// Token symbol from packages/chain TOKENS, e.g. "cNGN".
+  token            String
+  /// true = independent recipient (counts for Corridors); false = team / TEST.
+  external         Boolean
+  consentToBeNamed Boolean      @default(false)
+  /// Attestation: the team did not fund this wallet (F16).
+  fundedByTeam     Boolean      @default(false)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  obligations      Obligation[]
+}
+
+model Obligation {
+  id              Int        @id @default(autoincrement())
+  recipientId     Int
+  recipient       Recipient  @relation(fields: [recipientId], references: [id], onDelete: Restrict)
+  token           String
+  /// Local token base units.
+  amountLocal     String
+  dueAt           DateTime
+  /// PAYROLL | INVOICE | GRANT
+  kind            String
+  memo            String?
+  /// USD₮ base units (6 decimals): hard ceiling for this payout.
+  maxUsdt         String
+  /// packages/core OBLIGATION_STATUSES
+  status          String     @default("SCHEDULED")
+  /// USD₮ base units, set at approval.
+  approvedMaxUsdt String?
+  lockedAt        DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  quotes          Quote[]
+  payouts         Payout[]
+
+  @@index([status, dueAt])
+}
+
+model Quote {
+  id           Int        @id @default(autoincrement())
+  obligationId Int
+  obligation   Obligation @relation(fields: [obligationId], references: [id], onDelete: Restrict)
+  /// PREVIEW | FIRM
+  kind         String
+  rfqId        String?
+  /// Credential for submit/status/cancel. Stored, never exported (docs/01 §5).
+  claimToken   String?
+  takerPays    String
+  buyAmount    String
+  feeAmount    String
+  rateRay      String
+  expiresAt    DateTime?
+  /// Raw provider response, JSON text (bigints as strings).
+  raw          String
+  createdAt    DateTime   @default(now())
+  payouts      Payout[]
+}
+
+model Payout {
+  id           Int        @id @default(autoincrement())
+  obligationId Int
+  obligation   Obligation @relation(fields: [obligationId], references: [id], onDelete: Restrict)
+  quoteId      Int
+  quote        Quote      @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+  txHash       String?
+  celoscanUrl  String?
+  tagVerified  Boolean    @default(false)
+  /// JSON array of decoded attribution codes.
+  tagCodes     String     @default("[]")
+  dryRun       Boolean
+  status       String
+  createdAt    DateTime   @default(now())
+}
+
+/// Append-only. src/audit.ts appendAudit() is the only writer; SQLite triggers in the init
+/// migration abort any UPDATE or DELETE.
+model AuditEvent {
+  id      Int      @id @default(autoincrement())
+  ts      DateTime @default(now())
+  /// "admin", "agent", "system"
+  actor   String
+  action  String
+  refType String?
+  refId   String?
+  /// JSON text.
+  data    String   @default("{}")
+  txHash  String?
+  dryRun  Boolean  @default(true)
+
+  @@index([ts])
+}
+
+/// Singleton row (id = 1).
+model Settings {
+  id                  Int      @id @default(1)
+  /// APPROVE | AUTO
+  mode                String   @default("APPROVE")
+  leadTimeMin         Int      @default(1440)
+  safetyMarginMin     Int      @default(120)
+  maxDeviationBps     Int      @default(150)
+  /// USD₮ base units.
+  perPayoutMaxUsdt    String   @default("20000000")
+  approveToleranceBps Int      @default(200)
+  updatedAt           DateTime @updatedAt
+}

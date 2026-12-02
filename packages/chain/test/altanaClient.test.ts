@@ -1,4 +1,4 @@
-import { attributionCodes, CELO } from "@altananetwork/sdk";
+import { attributionCodes, CELO, CELO_SEPOLIA } from "@altananetwork/sdk";
 import { describe, expect, it, vi } from "vitest";
 
 // Capture what the factory passes to the SDK without creating a real client.
@@ -18,6 +18,12 @@ describe("createPayladderAltanaClient", () => {
     expect(createClientMock).toHaveBeenCalledTimes(1);
     expect(createClientMock).toHaveBeenCalledWith({ chains: [CELO], appCode: ["payladder", "celo_abc123"] });
     expect(CELO.chainId).toBe(42220);
+  });
+
+  it("uses CELO_SEPOLIA only when asked, with the same appCode", () => {
+    createClientMock.mockClear();
+    createPayladderAltanaClient({ ATTRIBUTION_CODE: "celo_abc123" }, "sepolia");
+    expect(createClientMock).toHaveBeenCalledWith({ chains: [CELO_SEPOLIA], appCode: ["payladder", "celo_abc123"] });
   });
 
   it("the SDK turns our appCode into the tag codes altana, payladder, <code>", () => {

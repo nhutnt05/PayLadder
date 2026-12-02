@@ -2,7 +2,7 @@
 // expectedDecimals: null where not yet confirmed; assertDecimals() reads every token onchain (PL-FX-06).
 // cNGN = 6 and IDRX = 2 were read onchain on 2 Dec 2026 (scripts/check-tokens.ts, forno.celo.org).
 import { erc20Abi, type Address } from "viem";
-import type { CeloPublicClient } from "./publicClient.js";
+import type { PublicClient } from "viem";
 
 export type TokenSymbol = "USDT" | "cNGN" | "IDRX" | "wARS" | "wBRL" | "wMXN" | "wCOP";
 
@@ -49,7 +49,7 @@ export class DecimalsMismatchError extends Error {
   }
 }
 
-type Reader = Pick<CeloPublicClient, "readContract">;
+type Reader = Pick<PublicClient, "readContract">;
 
 /** Reads decimals() (and symbol(), best effort) for every token. Never throws on a mismatch. */
 export async function readDecimalsTable(

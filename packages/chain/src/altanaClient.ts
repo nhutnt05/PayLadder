@@ -1,8 +1,9 @@
 // The ONLY place in the repo that calls Altana's createClient (guarded by test/guard.test.ts).
-// Every transaction sent through this client carries the ERC-8021 tag
+// Every transaction sent with this client's `execute` carries the ERC-8021 tag
 // "altana,payladder,<ATTRIBUTION_CODE>" (PL-CMP-04, PL-TAG-01).
-import { CELO, createClient, type Client } from "@altananetwork/sdk";
+import { createClient, type Client } from "@altananetwork/sdk";
 import { loadChainEnv, loadSafetyFlags, type ChainEnv, type SafetyFlags } from "./env.js";
+import { ALTANA_NETWORKS, type PayladderNetwork } from "./network.js";
 
 /** Our own app code, sent before the hackathon code. */
 export const PAYLADDER_APP_CODE = "payladder";
@@ -13,7 +14,8 @@ export function payladderAppCodes(attributionCode: string): [string, string] {
 }
 
 /**
- * Altana client for Celo mainnet (42220) with our attribution codes.
+ * Altana client with our attribution codes, for Celo mainnet (42220, default) or Celo Sepolia
+ * (11142220, testing only).
  *
  * Docs: https://docs.celo.org/build/agents/altana.md ("createClient({ chains: [CELO] })")
  *       https://docs.altana.network/sdk/attribution ("appCode: ["my_app", "celo_b7k3p9da"]":
@@ -22,9 +24,10 @@ export function payladderAppCodes(attributionCode: string): [string, string] {
  */
 export function createPayladderAltanaClient(
   env: Pick<ChainEnv, "ATTRIBUTION_CODE"> = loadChainEnv(),
+  network: PayladderNetwork = "mainnet",
 ): Client {
   return createClient({
-    chains: [CELO],
+    chains: [ALTANA_NETWORKS[network]],
     appCode: payladderAppCodes(env.ATTRIBUTION_CODE),
   });
 }

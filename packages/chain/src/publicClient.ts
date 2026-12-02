@@ -1,6 +1,7 @@
 // Read-only viem client for Celo mainnet (42220). Signing clients are created only in altanaClient.ts.
 import { createPublicClient, http, type PublicClient, type Transport } from "viem";
 import { celo } from "viem/chains";
+import { ALTANA_NETWORKS, type PayladderNetwork } from "./network.js";
 
 export const CELO_MAINNET_CHAIN_ID = 42220;
 
@@ -24,4 +25,16 @@ export async function assertCeloMainnet(client: Pick<CeloPublicClient, "getChain
   if (id !== CELO_MAINNET_CHAIN_ID) {
     throw new Error(`RPC reports chain ${id}, expected Celo mainnet ${CELO_MAINNET_CHAIN_ID}`);
   }
+}
+
+/**
+ * Read client for an Altana network (mainnet or Sepolia), using the SDK's chain definition.
+ * rpcUrl defaults to the network's public RPC from the SDK config.
+ */
+export function createNetworkPublicClient(network: PayladderNetwork, rpcUrl?: string): PublicClient {
+  const cfg = ALTANA_NETWORKS[network];
+  return createPublicClient({
+    chain: cfg.chain,
+    transport: http(rpcUrl ?? cfg.publicRpcUrl, { timeout: 15_000, retryCount: 2 }),
+  });
 }

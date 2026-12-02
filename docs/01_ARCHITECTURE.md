@@ -176,16 +176,16 @@ Daily periods reset at 00:00 UTC (07:00 ICT). A session can spend a full cap jus
 
 `.env` (gitignored): `CELO_RPC_URL`, `ATTRIBUTION_CODE`, `ALTANA_WALLET_ADDRESS`, `SESSION_PRIVATE_KEY`, `SESSION_JSON_PATH` (output of `serializeSession`), `TEXTILE_API_KEY` (preferred, F13), `ADMIN_PASSWORD`, `DRY_RUN=true`, `MAINNET_ARMED=false`. The owner's admin key is **not** in this file; it lives only on the owner machine for `grant-session.ts` / `revoke-session.ts`.
 
-Token registry `packages/chain/tokens.mainnet.ts` (addresses from the hackathon brief; decimals read onchain at boot by `assertDecimals()`):
+Token registry `packages/chain/tokens.mainnet.ts` (addresses from the hackathon brief; decimals read onchain at boot by `assertDecimals()`). All 7 decimals and `symbol()` values confirmed on mainnet on 2 Dec 2026 with `scripts/check-tokens.ts` (forno.celo.org). Note IDRX has **2** decimals.
 
-| Token | Address | Decimals |
+| Token | Address | Decimals (onchain, 2 Dec 2026) |
 |---|---|---|
-| USD₮ | `0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e` | 6 (Celo docs) |
-| cNGN | `0xF6829D7393dAe24509eb1E52eE8e572e2E271a4f` | read onchain, record here on Day 1 |
-| IDRX | `0x18Bc5bcC660cf2B9cE3cd51a404aFe1a0cBD3C22` | read onchain, record here on Day 1 |
-| wARS | `0x0DC4F92879B7670e5f4e4e6e3c801D229129D90D` | 18 (brief) |
-| wBRL | `0xD76f5Faf6888e24D9F04Bf92a0c8B921FE4390e0` | 18 (brief) |
-| wMXN | `0x337E7456B420bD3481e7FA61fA9850343d610d34` | 18 (brief) |
-| wCOP | `0x8a1D45e102e886510e891d2Ec656a708991e2D76` | 18 (brief) |
+| USD₮ | `0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e` | 6 |
+| cNGN | `0xF6829D7393dAe24509eb1E52eE8e572e2E271a4f` | 6 |
+| IDRX | `0x18Bc5bcC660cf2B9cE3cd51a404aFe1a0cBD3C22` | **2** |
+| wARS | `0x0DC4F92879B7670e5f4e4e6e3c801D229129D90D` | 18 |
+| wBRL | `0xD76f5Faf6888e24D9F04Bf92a0c8B921FE4390e0` | 18 |
+| wMXN | `0x337E7456B420bD3481e7FA61fA9850343d610d34` | 18 |
+| wCOP | `0x8a1D45e102e886510e891d2Ec656a708991e2D76` | 18 |
 
 Reactor address: take it from each quote's `quote.reactor` and assert it equals the allowlisted address (brief lists LimitOrderReactor `0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3`; check against Textile's address book). A mismatch aborts the payout.

@@ -11,9 +11,11 @@ import type { AppDeps } from "../app.js";
 import {
   assertBaseUnits,
   idParam,
+  obligationApprove,
   obligationCreate,
   obligationPatch,
   obligationQuery,
+  obligationReject,
   toPositiveBase,
   ValidationError,
 } from "../validation.js";
@@ -143,6 +145,59 @@ export const obligationRoutes =
         return o;
       });
       return obligationDto(updated);
+    });
+
+    // Owner approval of a previewed payout (APPROVE mode, docs/01 §3). The approved max is a hard
+    // ceiling the executor checks against the firm quote; it can never exceed the obligation's maxUsdt.
+    app.post("/obligations/:id/approve", async (req) => {
+      const { id } = idParam.parse(req.params);
+      const body = obligationApprove.parse(req.body ?? undefined);
+      const approved = await prisma.$transaction(async (tx) => {
+        const old = await tx.obligation.findUnique({ where: { id } });
+        if (!old) throw notFound(`obligation ${id}`);
+        if (old.status !== "AWAITING_APPROVAL") throw conflict(`obligation ${id} is ${old.status}; only AWAITING_APPROVAL can be approved`);
+        const value =
+          body?.approvedMaxUsdt !== undefined ? toPositiveBase(body.approvedMaxUsdt, USDT_DECIMALS, "approvedMaxUsdt") : old.approvedMaxUsdt;
+        if (value === null) throw new ValidationError("approvedMaxUsdt is required (no suggestion yet)", ["approvedMaxUsdt"]);
+        if (BigInt(value) > BigInt(old.maxUsdt)) {
+          throw new ValidationError(`approvedMaxUsdt exceeds the obligation's maxUsdt (${old.maxUsdt} base units)`, ["approvedMaxUsdt"]);
+        }
+        const r = await tx.obligation.updateMany({ where: { id, status: "AWAITING_APPROVAL" }, data: { status: "APPROVED", approvedMaxUsdt: value } });
+        if (r.count !== 1) throw conflict(`obligation ${id} changed concurrently; retry`);
+        await appendAudit(tx, {
+          actor: "admin",
+          action: "OBLIGATION_APPROVED",
+          refType: "Obligation",
+          refId: id,
+          data: { approvedMaxUsdt: value, suggested: old.approvedMaxUsdt },
+        });
+        return tx.obligation.findUniqueOrThrow({ where: { id }, include: { recipient: recipientSelect } });
+      });
+      return obligationDto(approved);
+    });
+
+    // Reject = cancel a payout the owner does not want at this price (before execution starts).
+    app.post("/obligations/:id/reject", async (req) => {
+      const { id } = idParam.parse(req.params);
+      const body = obligationReject.parse(req.body ?? undefined);
+      const rejected = await prisma.$transaction(async (tx) => {
+        const old = await tx.obligation.findUnique({ where: { id } });
+        if (!old) throw notFound(`obligation ${id}`);
+        if (old.status !== "AWAITING_APPROVAL" && old.status !== "APPROVED") {
+          throw conflict(`obligation ${id} is ${old.status}; only AWAITING_APPROVAL or APPROVED can be rejected`);
+        }
+        const r = await tx.obligation.updateMany({ where: { id, status: old.status }, data: { status: "CANCELLED" } });
+        if (r.count !== 1) throw conflict(`obligation ${id} changed concurrently; retry`);
+        await appendAudit(tx, {
+          actor: "admin",
+          action: "OBLIGATION_REJECTED",
+          refType: "Obligation",
+          refId: id,
+          data: { from: old.status, reason: body?.reason ?? null },
+        });
+        return tx.obligation.findUniqueOrThrow({ where: { id }, include: { recipient: recipientSelect } });
+      });
+      return obligationDto(rejected);
     });
 
     // "Delete" = cancel: obligations are never removed, the audit trail references them.

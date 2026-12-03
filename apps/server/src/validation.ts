@@ -98,6 +98,10 @@ export const obligationPatch = z
   .partial()
   .refine((o) => Object.keys(o).length > 0, "nothing to update");
 
+/** Owner approval. approvedMaxUsdt (USD₮, whole units) defaults to the engine's suggestion. */
+export const obligationApprove = z.strictObject({ approvedMaxUsdt: decimalAmount.optional() }).optional();
+export const obligationReject = z.strictObject({ reason: z.string().trim().max(500).optional() }).optional();
+
 export const obligationQuery = z.object({ status: z.enum(OBLIGATION_STATUSES).optional() });
 
 export const auditQuery = z.object({

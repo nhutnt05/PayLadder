@@ -38,12 +38,18 @@ importers:
       '@fastify/cors':
         specifier: ^11.4.3
         version: 11.4.3
+      '@payladder/altana':
+        specifier: workspace:*
+        version: link:../../packages/integrations/altana
       '@payladder/chain':
         specifier: workspace:*
         version: link:../../packages/chain
       '@payladder/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@payladder/textile':
+        specifier: workspace:*
+        version: link:../../packages/integrations/textile
       '@prisma/client':
         specifier: 6.19.3
         version: 6.19.3(prisma@6.19.3(typescript@5.9.3))(typescript@5.9.3)

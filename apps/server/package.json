@@ -20,7 +20,8 @@
     "start": "prisma migrate deploy && node dist/server.js",
     "build": "prisma generate && tsc -p tsconfig.build.json",
     "typecheck": "prisma generate && tsc -p tsconfig.json --noEmit",
-    "test": "prisma generate && vitest run"
+    "test": "prisma generate && vitest run",
+    "engine:once": "tsx src/engine-once.ts"
   },
   "devDependencies": {
     "@types/node": "catalog:",
@@ -31,8 +32,10 @@
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",
+    "@payladder/altana": "workspace:*",
     "@payladder/chain": "workspace:*",
     "@payladder/core": "workspace:*",
+    "@payladder/textile": "workspace:*",
     "@prisma/client": "6.19.3",
     "fastify": "^5.12.8",
     "viem": "^2.58.8",

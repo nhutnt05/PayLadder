@@ -21,7 +21,7 @@
 |---|---|
 | All | Confirm the attribution code (`celo_…`) from the enrolment page. Post Q-TAG-3, Q-ID-1, Q-ALT-2 in Telegram. Email Textile for a partner API key (Q-TX-8). |
 | C | Recruit 2–3 independent recipients (NG / BR / ID / MX / CO / AR) for small real jobs (15–30 USD). Collect: name/handle, consent to be named, chosen token, **their own** wallet address, job description. |
-| B | Fund the owner side: ≤ 150 USD₮ + ~2 CELO (KeyStore fees are in CELO, F5). |
+| B | Fund the owner side: ≤ 150 USD₮ + ~20 CELO (KeyStore fees are in CELO, F5; ≈ 9.78 CELO per registration on mainnet, see 03 Q-ALT-12). |
 | A | Repo `nhutnt05/PayLadder` public, fresh history, docs v0.2 committed. |
 
 ## Day 1 — Wed 2 Dec: foundations, first tagged tx, first firm quote

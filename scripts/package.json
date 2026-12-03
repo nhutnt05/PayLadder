@@ -15,9 +15,12 @@
     "vitest": "catalog:"
   },
   "dependencies": {
+    "@payladder/altana": "workspace:*",
     "@payladder/chain": "workspace:*",
     "@payladder/core": "workspace:*",
+    "@payladder/erc8004": "workspace:*",
     "@payladder/textile": "workspace:*",
+    "viem": "^2.58.8",
     "zod": "^4.6.7"
   }
 }

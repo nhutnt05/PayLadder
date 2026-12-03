@@ -7,6 +7,7 @@ These scripts hold the **admin key** of the Altana wallet. Run them on the **own
 | `create-wallet.ts` | No | Opens the owner's Altana smart wallet from the admin key and prints its address. The address is fixed by the key, so running it again loads the same wallet. |
 | `grant-session.ts` | Yes (unless `--dry-run`) | Grants the agent a session key with call allowlist, daily caps and expiry. Writes `.session/agent.key` and `.session/agent.session.json`. |
 | `revoke-session.ts` | Yes (unless `--dry-run`) | Revokes that session in one transaction and archives the files to `.session/revoked/`. |
+| `register-agent.ts` | Yes (unless `--dry-run`) | Registers the wallet's ERC-8004 identity with a **tagged** `execute` (2 transactions: mint, then write the completed record). |
 
 Every real grant or revoke needs `DRY_RUN=false` **and** `MAINNET_ARMED=true` in `.env.owner`, on Sepolia as well. `--dry-run` only asks the relay for a price quote. It signs and sends nothing.
 
@@ -14,7 +15,7 @@ Every real grant or revoke needs `DRY_RUN=false` **and** `MAINNET_ARMED=true` in
 
 - **The admin key lives only in `.env.owner`** on the owner machine. Never put it in `.env`. The scripts refuse to run if `OWNER_ADMIN_KEY` appears in `.env`.
 - **Never run the Altana MCP server on the agent machine.** It holds the admin key, which would undo the whole safety model.
-- **Keep ~2 CELO in the wallet** for KeyStore registration fees (F5). They are paid in CELO even when relay fees are paid in USD₮, and a new wallet pays the registration fee **twice** on its first grant. On Sepolia the first grant needs ≈ 0.38 S-CELO (quoted 2 Dec 2026).
+- **Keep ~20 CELO in the wallet** for KeyStore registration fees (F5). They are paid in CELO even when relay fees are paid in USD₮. On **Celo mainnet one registration costs ≈ 9.78 CELO** (relay quote, 4 Dec 2026): the wallet's first admin action (grant or execute) registers the admin key, and every new session key is registered too, so a new wallet's first grant needs ≈ 19.56 CELO. On Sepolia the first grant needs ≈ 0.38 S-CELO (quoted 2 Dec 2026).
 - **USD₮ relay fees count against the same 40 USD₮/day cap** as the payouts. The SDK adds no separate fee cap for a token that is already capped (Q-ALT-9). Leave headroom.
 - **Copy only `.session/` to the agent server**, over a secure channel. `agent.key` is the session private key. On Windows `chmod 600` does nothing, so restrict the file with `icacls .session\agent.key /inheritance:r /grant:r "%USERNAME%:R"`.
 - **A revoked session can never be reactivated**, and caps cannot be raised. To change anything, revoke and grant a new session.
@@ -49,7 +50,7 @@ Requires the reactor **swap selector**: the first 4 bytes of `transactions.swap.
 
 ```
 pnpm tsx scripts/owner/create-wallet.ts --network mainnet          # same address as on Sepolia
-#   fund: ~2 CELO + the USD₮ you will pay out
+#   fund: ~20 CELO (KeyStore fees) + the USD₮ you will pay out
 pnpm tsx scripts/owner/grant-session.ts --network mainnet \
     --local cNGN --local-cap 60000 --swap-selector 0x<8 hex> --dry-run
 #   arm .env.owner, then the same command without --dry-run
@@ -80,3 +81,24 @@ pnpm tsx scripts/owner/revoke-session.ts --network mainnet
 ```
 
 The agent's next `execute` fails with a session error, and the server pauses AUTO mode.
+
+## 5. ERC-8004 identity (+ the entry's first tagged transaction)
+
+```
+pnpm tsx scripts/owner/register-agent.ts --network mainnet --dry-run   # card + price; sends nothing
+pnpm tsx scripts/owner/register-agent.ts --network mainnet             # DRY_RUN=false + MAINNET_ARMED=true
+```
+
+- Phase 1 sends `register(agentURI, [])` to the registry `0x8004A169…a432` through `client.execute`, so the
+  transaction carries `altana,payladder,<ATTRIBUTION_CODE>`. The registry mints to the wallet itself.
+- Phase 2 sends `setAgentURI` with the record that now contains its own `agentId`. If it fails, resume with
+  `--agent-id <id>`; the identity already exists.
+- The record is the card in `docs/agent-card.json`, stored onchain as a `data:` URI (no hosting needed).
+- `agentIdentity: false` is passed, so the SDK does not mint a second, untagged default identity.
+- If this is the wallet's **first admin action**, it also pays the KeyStore registration (≈ 9.78 CELO on
+  mainnet). Doing this before the first grant does not add cost: the grant then registers only the session key.
+- Each transaction prints `verifyTag`. If it says `tagVerified: false`, the relay refused the tagged calls and
+  the SDK sent them untagged (Q-TAG-6): do not submit that hash as the tagged transaction.
+- Then paste the phase-1 tx hash into the entry's "Verify" box and use "Check on Celo". Evidence is saved to
+  `docs/evidence/<time>-erc8004-mainnet.json`.
+- Already registered? The script stops unless `--force` (an extra identity would confuse the judges' check).

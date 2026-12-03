@@ -120,6 +120,16 @@ importers:
         version: 4.1.12(@types/node@22.20.7)(vite@8.4.0(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
   packages/integrations/altana:
+    dependencies:
+      '@altananetwork/sdk':
+        specifier: ^1.2.0
+        version: 1.2.0(@wagmi/core@3.6.10(typescript@5.9.3)(viem@2.58.8(typescript@5.9.3)(zod@4.6.7)))(typescript@5.9.3)(zod@4.6.7)
+      '@payladder/chain':
+        specifier: workspace:*
+        version: link:../../chain
+      viem:
+        specifier: ^2.58.8
+        version: 2.58.8(typescript@5.9.3)(zod@4.6.7)
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -132,6 +142,13 @@ importers:
         version: 4.1.12(@types/node@22.20.7)(vite@8.4.0(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
   packages/integrations/erc8004:
+    dependencies:
+      '@altananetwork/sdk':
+        specifier: ^1.2.0
+        version: 1.2.0(@wagmi/core@3.6.10(typescript@5.9.3)(viem@2.58.8(typescript@5.9.3)(zod@4.6.7)))(typescript@5.9.3)(zod@4.6.7)
+      viem:
+        specifier: ^2.58.8
+        version: 2.58.8(typescript@5.9.3)(zod@4.6.7)
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -164,15 +181,24 @@ importers:
 
   scripts:
     dependencies:
+      '@payladder/altana':
+        specifier: workspace:*
+        version: link:../packages/integrations/altana
       '@payladder/chain':
         specifier: workspace:*
         version: link:../packages/chain
       '@payladder/core':
         specifier: workspace:*
         version: link:../packages/core
+      '@payladder/erc8004':
+        specifier: workspace:*
+        version: link:../packages/integrations/erc8004
       '@payladder/textile':
         specifier: workspace:*
         version: link:../packages/integrations/textile
+      viem:
+        specifier: ^2.58.8
+        version: 2.58.8(typescript@5.9.3)(zod@4.6.7)
       zod:
         specifier: ^4.6.7
         version: 4.6.7

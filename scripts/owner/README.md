@@ -7,7 +7,7 @@ These scripts hold the **admin key** of the Altana wallet. Run them on the **own
 | `create-wallet.ts` | No | Opens the owner's Altana smart wallet from the admin key and prints its address. The address is fixed by the key, so running it again loads the same wallet. |
 | `grant-session.ts` | Yes (unless `--dry-run`) | Grants the agent a session key with call allowlist, daily caps and expiry. Writes `.session/agent.key` and `.session/agent.session.json`. |
 | `revoke-session.ts` | Yes (unless `--dry-run`) | Revokes that session in one transaction and archives the files to `.session/revoked/`. |
-| `register-agent.ts` | Yes (unless `--dry-run`) | Registers the wallet's ERC-8004 identity with a **tagged** `execute` (2 transactions: mint, then write the completed record). |
+| `register-agent.ts` | Yes (unless `--dry-run`) | Registers the wallet's ERC-8004 identity with a **tagged** `execute` (1 transaction; agentURI = the GitHub raw URL of `docs/agent-card.json`). |
 
 Every real grant or revoke needs `DRY_RUN=false` **and** `MAINNET_ARMED=true` in `.env.owner`, on Sepolia as well. `--dry-run` only asks the relay for a price quote. It signs and sends nothing.
 
@@ -85,20 +85,25 @@ The agent's next `execute` fails with a session error, and the server pauses AUT
 ## 5. ERC-8004 identity (+ the entry's first tagged transaction)
 
 ```
-pnpm tsx scripts/owner/register-agent.ts --network mainnet --dry-run   # card + price; sends nothing
+pnpm tsx scripts/owner/register-agent.ts --network mainnet --dry-run   # writes docs/agent-card.json, checks it is hosted, prices it
+git add docs/agent-card.json && git commit -m "docs: ERC-8004 agent card" && git push   # the card must be live on GitHub raw
 pnpm tsx scripts/owner/register-agent.ts --network mainnet             # DRY_RUN=false + MAINNET_ARMED=true
+# then commit and push docs/agent-card.json again (it now carries the agentId)
 ```
 
-- Phase 1 sends `register(agentURI, [])` to the registry `0x8004A169…a432` through `client.execute`, so the
-  transaction carries `altana,payladder,<ATTRIBUTION_CODE>`. The registry mints to the wallet itself.
-- Phase 2 sends `setAgentURI` with the record that now contains its own `agentId`. If it fails, resume with
-  `--agent-id <id>`; the identity already exists.
-- The record is the card in `docs/agent-card.json`, stored onchain as a `data:` URI (no hosting needed).
+- The agentURI is `https://raw.githubusercontent.com/nhutnt05/PayLadder/main/docs/agent-card.json` (`--uri github`,
+  default). The real run refuses to send until that URL serves the card.
+- One transaction: `register(agentURI, [])` to the registry `0x8004A169…a432` through `client.execute`, so it
+  carries `altana,payladder,<ATTRIBUTION_CODE>`. The registry mints to msg.sender = the wallet (EIP-7702: wallet
+  = admin EOA), which is the identity's owner. Step 2 is only a file update: the script rewrites
+  `docs/agent-card.json` with `registrations: [{agentId, agentRegistry}]`; commit and push it.
+- `--uri data` keeps the card onchain as a `data:` URI instead (2 transactions: register, then `setAgentURI`;
+  resume a failed step 2 with `--uri data --agent-id <id>`).
 - `agentIdentity: false` is passed, so the SDK does not mint a second, untagged default identity.
-- If this is the wallet's **first admin action**, it also pays the KeyStore registration (≈ 9.78 CELO on
+- If this is the wallet's **first admin action**, it also pays the KeyStore registration (≈ 9.8 CELO on
   mainnet). Doing this before the first grant does not add cost: the grant then registers only the session key.
-- Each transaction prints `verifyTag`. If it says `tagVerified: false`, the relay refused the tagged calls and
+- The transaction prints `verifyTag`. If it says `tagVerified: false`, the relay refused the tagged calls and
   the SDK sent them untagged (Q-TAG-6): do not submit that hash as the tagged transaction.
-- Then paste the phase-1 tx hash into the entry's "Verify" box and use "Check on Celo". Evidence is saved to
-  `docs/evidence/<time>-erc8004-mainnet.json`.
+- Then paste the register tx hash into the entry's "Verify" box and use "Check on Celo". Evidence (tx, Celoscan,
+  agentId, 8004scan link) is saved to `docs/evidence/<time>-erc8004-mainnet.json`.
 - Already registered? The script stops unless `--force` (an extra identity would confuse the judges' check).

@@ -1,0 +1,12 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "PayLadder",
+  "description": "PayLadder pays people in their own local stablecoin on Celo. It converts USD₮ just in time through Textile FX and pays the recipient in the same Altana session-key transaction, within onchain per-token caps, a contract and method allowlist and an expiry set by the wallet owner, who can revoke it in one transaction.",
+  "services": [
+    {
+      "name": "repository",
+      "endpoint": "https://github.com/nhutnt05/PayLadder"
+    }
+  ],
+  "registrations": []
+}

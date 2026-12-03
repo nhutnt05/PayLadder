@@ -45,6 +45,15 @@ export function buildRegisterCall(chainId: number, card: Erc8004RegistrationFile
   return buildErc8004RegisterCall(chainId, encodeErc8004AgentUri(card));
 }
 
+/**
+ * `register(url, [])` with an https URL pointing at the hosted card (GitHub raw). The hosted file can
+ * then be updated with its agentId without a second transaction.
+ */
+export function buildRegisterUrlCall(chainId: number, url: string): RegistryCall {
+  if (!/^https:\/\/\S+$/.test(url)) throw new Error(`agent URI must be https: ${url}`);
+  return buildErc8004RegisterCall(chainId, url);
+}
+
 /** Phase 2: the record with this chain's registration filled in. */
 export function completeCard(card: Erc8004RegistrationFile, agentId: bigint, chainId: number): Erc8004RegistrationFile {
   return withErc8004Registration(card, agentId, chainId);

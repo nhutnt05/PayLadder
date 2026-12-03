@@ -1,8 +1,11 @@
 import { decodeFunctionData, encodeAbiParameters, encodeEventTopics, parseAbi, toFunctionSelector, type Hex } from "viem";
 import { describe, expect, it } from "vitest";
 import {
+  AGENT_CARD_PATH,
   buildAgentCard,
   buildRegisterCall,
+  buildRegisterUrlCall,
+  githubRawUrl,
   buildSetUriCall,
   completeCard,
   decodeErc8004AgentUri,
@@ -73,6 +76,29 @@ describe("registry calls", () => {
     expect(args[0]).toBe(10072n);
     expect(decodeErc8004AgentUri(args[1])).toEqual(done);
   });
+
+  it("URL mode registers the GitHub raw URL of docs/agent-card.json as the agentURI", () => {
+    const url = githubRawUrl();
+    expect(url).toBe("https://raw.githubusercontent.com/nhutnt05/PayLadder/main/docs/agent-card.json");
+    expect(AGENT_CARD_PATH).toBe("docs/agent-card.json");
+    const call = buildRegisterUrlCall(CELO, url);
+    expect(call.to).toBe(REGISTRY);
+    const { args } = decodeFunctionData({
+      abi: parseAbi(["function register(string agentURI, (string metadataKey, bytes metadataValue)[] metadata)"]),
+      data: call.data!,
+    });
+    expect(args).toEqual([url, []]);
+  });
+
+  it("githubRawUrl takes a branch and a trailing slash, and refuses non-GitHub URLs", () => {
+    expect(githubRawUrl("https://github.com/a/b/", "dev")).toBe("https://raw.githubusercontent.com/a/b/dev/docs/agent-card.json");
+    expect(() => githubRawUrl("https://gitlab.com/a/b")).toThrow(/github/);
+  });
+
+  it.each(["http://example.com/card.json", "ipfs://abc", "data:application/json;base64,e30="])(
+    "URL mode refuses %s",
+    (u) => expect(() => buildRegisterUrlCall(CELO, u)).toThrow(/https/),
+  );
 });
 
 describe("findAgentId", () => {

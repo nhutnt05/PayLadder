@@ -18,6 +18,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm -r typecheck
+      # Build first: workspace packages resolve each other's types from dist/, which a fresh
+      # checkout does not have. pnpm -r runs in dependency order.
       - run: pnpm -r build
+      - run: pnpm -r typecheck
       - run: pnpm -r test

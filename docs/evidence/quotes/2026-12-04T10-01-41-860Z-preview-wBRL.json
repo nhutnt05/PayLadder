@@ -1,0 +1,26 @@
+{
+  "at": "2026-12-04T10:01:52.930Z",
+  "request": {
+    "sellToken": "0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e",
+    "buyToken": "0xD76f5Faf6888e24D9F04Bf92a0c8B921FE4390e0",
+    "buyAmount": "5500000000000000000"
+  },
+  "latencyMs": 1410,
+  "response": {
+    "status": "preview",
+    "sellAmount": "966689",
+    "buyAmount": "5500000000000000000",
+    "feeAmount": "193",
+    "takerPays": "966689",
+    "rateRay": "175726545454545454545454545",
+    "routing": {
+      "preferenceApplied": false,
+      "restrictionApplied": false,
+      "fallbackUsed": false,
+      "targetMakerWallets": [],
+      "preferredQuotesReceived": 0,
+      "openMarketQuotesReceived": 0
+    },
+    "availableBuyAmount": "7977353132656769113327"
+  }
+}

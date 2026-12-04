@@ -26,3 +26,6 @@ coverage/
 Thumbs.db
 
 doc/*
+
+# Recipient feedback requests: contain the recipient's address (scripts/feedback-request.ts).
+.feedback/

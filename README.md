@@ -112,6 +112,27 @@ Without a session the API still runs and the engine stays off. To try the whole 
 
 _To be generated once mainnet payouts run:_ `pnpm tsx scripts/gen-evidence.ts` writes `docs/EVIDENCE.md` from the audit log (`GET /api/v1/audit/export`) and `docs/evidence/*.json`. It re-checks every transaction on Celo mainnet and refuses to write if one is not tag-verified. It will list each payout with its Celoscan link, rate, fee, decoded attribution codes and `tagVerified`, plus the grant, revoke and ERC-8004 transactions. Until then the only mainnet evidence is read-only Textile previews in [docs/evidence/quotes](docs/evidence/quotes).
 
+**Per-payout verification pages.** `pnpm tsx scripts/gen-evidence.ts --verify-pages` also writes `docs/verify/payout-<obligationId>.md`, one page per payout, but only for payouts proven on Celo mainnet at generation time:
+- the transactions exist, succeeded, and carry our tag;
+- the payout transaction moves exactly the local amount from our wallet to the recorded recipient;
+- the USD₮ that left the wallet covers Textile's `takerPays`;
+- our wallet owns the ERC-8004 agent.
+
+Each page shows:
+- Celoscan links and the decoded attribution codes;
+- the onchain amounts;
+- the Textile fee, and the other USD₮ out (relay fees);
+- the all-in execution rate against the Textile `/tickers` bid recorded at quote time, and the deviation in bps;
+- the agent ID.
+
+Dry-run, simulated or fake-engine payouts never get a page, and neither does anything with `--no-rpc`. Pages never show the recipient's name or address. No page exists yet: there is no mainnet payout.
+
+**Recipient feedback on ERC-8004 (optional, `FEATURE_RECIPIENT_FEEDBACK`, default off).** After a real payout, the recipient can rate the agent on the ERC-8004 Reputation Registry (`0x8004BAa1…9b63`) **from their own wallet**.
+- The registry refuses self-feedback from the agent's owner or operators, so a valid entry comes from someone outside the team.
+- `scripts/feedback-request.ts --obligation <id>` checks the payout onchain, then prints the exact `giveFeedback` values for the recipient. It saves them to the gitignored `.feedback/`.
+- `scripts/feedback-verify.ts --obligation <id> --tx <hash>` checks the recipient's transaction and saves evidence to `docs/evidence/recipient-feedback/`, without their address.
+- Neither script signs, sends, contacts anyone, or adds our attribution tag: the feedback is the recipient's transaction, not ours.
+
 ## Status
 
 | Area | State |
@@ -124,6 +145,7 @@ _To be generated once mainnet payouts run:_ `pnpm tsx scripts/gen-evidence.ts` w
 | ERC-8004 registration | script built; not yet run |
 | Mainnet payouts, tagged transactions, named recipients | not yet |
 | Compromised-agent demo script | built, tested; not yet run on mainnet |
+| Verification pages (`--verify-pages`), recipient feedback (`FEATURE_RECIPIENT_FEEDBACK`) | built, unit-tested; nothing on mainnet yet (no payout, no ERC-8004 identity) |
 
 ## Repository
 

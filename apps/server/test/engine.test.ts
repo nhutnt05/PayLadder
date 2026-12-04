@@ -1,13 +1,13 @@
 // Payout engine integration tests (D2-B1): real Prisma/SQLite + routes, FakeFxProvider,
 // FakeSessionWallet (caps, allowlist, revoke enforced in memory) and a fake chain reader.
-import { FakeSessionWallet, type ExecuteOutcome, type SessionCall, type SessionWallet } from "@payladder/altana";
+import { FakeSessionWallet, SessionWalletError, type ExecuteOutcome, type SessionCall, type SessionWallet } from "@payladder/altana";
 import { TOKENS, type SafetyFlags } from "@payladder/chain";
 import { WAD } from "@payladder/core";
-import { FakeFxProvider } from "@payladder/textile";
+import { FakeFxProvider, TextileApiError, TextileTimeoutError, type PreviewParams, type RequestParams } from "@payladder/textile";
 import { decodeFunctionData, erc20Abi, getAddress, type Address, type Hex } from "viem";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ChainReader, FoundTransfer, TransferQuery } from "../src/engine/chainReader.js";
-import { Executor } from "../src/engine/executor.js";
+import { DEFAULT_RETRY_MS, Executor, MAX_BACKOFF_MS } from "../src/engine/executor.js";
 import { Scheduler } from "../src/engine/scheduler.js";
 import { AUTH, createRecipient, makeApp, NOW, VALID_RECIPIENT, type TestCtx } from "./helpers.js";
 
@@ -23,6 +23,10 @@ const AMOUNT = 25_000_000_000n; // 25,000 cNGN (6 decimals)
 class TestWallet implements SessionWallet {
   readonly outcomes = new Map<Hex, ExecuteOutcome>();
   crashAfterExecute = false;
+  /** Runs before the inner execute (e.g. to move the clock: a slow relay). */
+  beforeExecute: (() => void) | undefined;
+  /** Thrown instead of executing (nothing lands). */
+  throwNext: Error | undefined;
   constructor(readonly inner: FakeSessionWallet) {}
   get address() {
     return this.inner.address;
@@ -34,6 +38,12 @@ class TestWallet implements SessionWallet {
     return this.inner.simulate(calls);
   }
   async execute(calls: readonly SessionCall[]) {
+    this.beforeExecute?.();
+    if (this.throwNext) {
+      const e = this.throwNext;
+      this.throwNext = undefined;
+      throw e;
+    }
     const out = await this.inner.execute(calls);
     this.outcomes.set(out.txHash, out);
     if (this.crashAfterExecute) throw new Error("process killed after the tx landed");
@@ -45,8 +55,10 @@ class TestWallet implements SessionWallet {
 class TestChain implements ChainReader {
   allowances = new Map<string, bigint>();
   balances = new Map<string, bigint>();
+  onAllowance: (() => void) | undefined;
   constructor(readonly wallet: TestWallet) {}
   async allowance(token: Address) {
+    this.onAllowance?.();
     return this.allowances.get(getAddress(token)) ?? 0n;
   }
   async balanceOf(token: Address) {
@@ -71,10 +83,27 @@ class TestChain implements ChainReader {
   }
 }
 
+/** FakeFxProvider that can throw scripted errors (429, 5xx, timeouts) on preview / request. */
+class FlakyFx extends FakeFxProvider {
+  previewErrors: Error[] = [];
+  requestErrors: Error[] = [];
+  override async preview(p: PreviewParams) {
+    const e = this.previewErrors.shift();
+    if (e) throw e;
+    return super.preview(p);
+  }
+  override async request(p: RequestParams) {
+    const e = this.requestErrors.shift();
+    if (e) throw e;
+    return super.request(p);
+  }
+}
+const http = (status: number, retryAfterSec?: number) => new TextileApiError(status, status === 429 ? "rate_limited" : "unavailable", "scripted", "req_test", undefined, retryAfterSec);
+
 let ctx: TestCtx;
 let clock: Date;
 let flags: SafetyFlags;
-let fx: FakeFxProvider;
+let fx: FlakyFx;
 let wallet: TestWallet;
 let chain: TestChain;
 
@@ -99,7 +128,7 @@ function makeWallet(over: { usdtCap?: bigint } = {}) {
   );
 }
 
-function engine(over: { split?: boolean; w?: TestWallet } = {}) {
+function engine(over: { split?: boolean; w?: TestWallet; tickers?: Record<string, string> } = {}) {
   const w = over.w ?? wallet;
   const ex = new Executor({
     prisma: ctx.prisma,
@@ -111,6 +140,7 @@ function engine(over: { split?: boolean; w?: TestWallet } = {}) {
     splitExecute: over.split ?? false,
     now: () => clock,
     sleep: async () => {},
+    ...(over.tickers ? { tickers: over.tickers } : {}),
   });
   return { ex, sched: new Scheduler(ex, ctx.prisma, { now: () => clock }) };
 }
@@ -160,7 +190,7 @@ beforeEach(async () => {
   ctx = await makeApp();
   clock = new Date(NOW);
   flags = { DRY_RUN: false, MAINNET_ARMED: true };
-  fx = new FakeFxProvider({ rateWad: RATE, referenceRateWad: RATE, reactor: REACTOR, swapSelector: SWAP_SELECTOR, now: () => clock });
+  fx = new FlakyFx({ rateWad: RATE, referenceRateWad: RATE, reactor: REACTOR, swapSelector: SWAP_SELECTOR, now: () => clock });
   wallet = makeWallet();
   chain = new TestChain(wallet);
 });
@@ -371,7 +401,7 @@ describe("failure branches", () => {
   });
 
   it("quote expiring in under 15 s: rejected and released", async () => {
-    fx = new FakeFxProvider({ rateWad: RATE, reactor: REACTOR, swapSelector: SWAP_SELECTOR, now: () => clock, expiresInMs: 10_000 });
+    fx = new FlakyFx({ rateWad: RATE, reactor: REACTOR, swapSelector: SWAP_SELECTOR, now: () => clock, expiresInMs: 10_000 });
     const { id } = await approvedObligation();
     await engine().sched.tick();
     expect((await ob(id)).status).toBe("APPROVED");
@@ -380,7 +410,7 @@ describe("failure branches", () => {
   });
 
   it("a reactor other than the allowlisted one aborts the payout", async () => {
-    fx = new FakeFxProvider({ rateWad: RATE, reactor: "0x00000000000000000000000000000000000000bb", swapSelector: SWAP_SELECTOR, now: () => clock });
+    fx = new FlakyFx({ rateWad: RATE, reactor: "0x00000000000000000000000000000000000000bb", swapSelector: SWAP_SELECTOR, now: () => clock });
     const { id } = await approvedObligation();
     await engine().sched.tick();
     expect((await ob(id)).status).toBe("APPROVED");
@@ -510,5 +540,230 @@ describe("local dust", () => {
     expect((await ob(id)).status).toBe("PAID");
     expect(await auditData("LOCAL_DUST")).toMatchObject({ token: "cNGN", balance: "5000000" });
     expect(wallet.inner.executed).toHaveLength(1);
+  });
+});
+
+describe("AUTO mode conditions (D3-B1)", () => {
+  const reasons = async () => (await auditData("PREVIEW"))["reasons"].join(" | ") as string;
+
+  it("all conditions hold: AUTO_APPROVED with approvedMax ≤ perPayoutMax and ≤ maxUsdt", async () => {
+    await setMode("AUTO");
+    const id = await newObligation();
+    await engine().ex.prepare(id);
+    expect((await ob(id)).status).toBe("APPROVED");
+    expect(await reasons()).toBe("");
+  });
+
+  it.each<[string, () => Promise<number>, RegExp, Record<string, string>?]>([
+    ["over the obligation's maxUsdt", () => newObligation("10"), /> maxUsdt/],
+    [
+      "over perPayoutMaxUsdt",
+      async () => {
+        await ctx.prisma.settings.update({ where: { id: 1 }, data: { perPayoutMaxUsdt: "10000000" } });
+        return newObligation();
+      },
+      /perPayoutMaxUsdt/,
+    ],
+    [
+      "deviation over maxDeviationBps",
+      async () => {
+        fx.setRate(1400n * WAD); // quote 1400 vs reference 1500: ~700 bps
+        return newObligation();
+      },
+      /deviation \d+ bps > 150/,
+    ],
+    ["no reference rate for the token", () => newObligation(), /deviation unknown/, {}],
+    [
+      "outside the conversion window",
+      async () => {
+        const id = await newObligation();
+        clock = new Date(NOW.getTime() - 22 * 3600_000); // window opens due-24h = NOW-21h
+        return id;
+      },
+      /outside the conversion window/,
+    ],
+  ])("%s -> AWAITING_APPROVAL with the reason", async (_l, setup, reason, tickers) => {
+    await setMode("AUTO");
+    const id = await setup();
+    await engine(tickers ? { tickers } : {}).ex.prepare(id);
+    expect((await ob(id)).status).toBe("AWAITING_APPROVAL");
+    expect(await reasons()).toMatch(reason);
+    expect((await auditData("PREVIEW"))["decision"]).toBe("AWAITING_APPROVAL");
+  });
+
+  it("an AUTO-approved payout is held, not executed, once the mode is forced to APPROVE", async () => {
+    await setMode("AUTO");
+    const id = await newObligation();
+    const { sched } = engine();
+    await sched.tick(); // AUTO_APPROVED
+    await setMode("APPROVE"); // e.g. MODE_FORCED_APPROVE after a session error elsewhere
+    await sched.tick();
+    await sched.tick();
+    expect((await ob(id)).status).toBe("APPROVED");
+    expect(wallet.inner.executed).toHaveLength(0);
+    expect(fxCalls("request")).toHaveLength(0);
+    expect((await actions(id)).filter((a) => a === "AUTO_APPROVAL_HELD")).toHaveLength(1);
+  });
+
+  it("an owner-approved payout still executes in APPROVE mode", async () => {
+    const id = await newObligation();
+    const { sched } = engine();
+    await sched.tick();
+    const res = await ctx.app.inject({ method: "POST", url: `/api/v1/obligations/${id}/approve`, headers: AUTH, payload: {} });
+    expect(res.statusCode).toBe(200);
+    await sched.tick();
+    expect((await ob(id)).status).toBe("PAID");
+  });
+});
+
+describe("Textile back-off (D3-B1)", () => {
+  it("429 with Retry-After: the preview waits exactly that long", async () => {
+    await setMode("AUTO");
+    const id = await newObligation();
+    const { ex } = engine();
+    fx.previewErrors.push(http(429, 30));
+    expect(await ex.prepare(id)).toBe("deferred");
+    expect(await auditData("PREVIEW_FAILED")).toMatchObject({ httpStatus: 429, retryAfterSec: 30, retryInMs: 30_000 });
+    clock = new Date(NOW.getTime() + 29_000);
+    expect(ex.isDeferred(id)).toBe(true);
+    clock = new Date(NOW.getTime() + 31_000);
+    expect(ex.isDeferred(id)).toBe(false);
+  });
+
+  it("5xx and timeouts double the wait up to the ceiling; a success resets it", async () => {
+    await setMode("AUTO");
+    const id = await newObligation();
+    const { ex } = engine();
+    const waits: number[] = [];
+    for (const e of [http(503), http(502), new TextileTimeoutError("timeout"), http(500), http(503)]) {
+      fx.previewErrors.push(e);
+      await ex.prepare(id);
+      waits.push((await auditData("PREVIEW_FAILED"))["retryInMs"]);
+    }
+    expect(waits).toEqual([DEFAULT_RETRY_MS, 2 * DEFAULT_RETRY_MS, 4 * DEFAULT_RETRY_MS, MAX_BACKOFF_MS, MAX_BACKOFF_MS]);
+    expect(await ex.prepare(id)).toBe("approved"); // success resets the count
+    await ctx.prisma.obligation.update({ where: { id }, data: { status: "SCHEDULED" } });
+    fx.previewErrors.push(http(503));
+    await ex.prepare(id);
+    expect((await auditData("PREVIEW_FAILED"))["retryInMs"]).toBe(DEFAULT_RETRY_MS);
+  });
+
+  it("a 4xx that is not transient waits the default, without doubling", async () => {
+    await setMode("AUTO");
+    const id = await newObligation();
+    const { ex } = engine();
+    for (let i = 0; i < 2; i++) {
+      fx.previewErrors.push(http(400));
+      await ex.prepare(id);
+      expect((await auditData("PREVIEW_FAILED"))["retryInMs"]).toBe(DEFAULT_RETRY_MS);
+    }
+  });
+
+  it("firm request 503: unlocked to APPROVED, nothing sent, retried after the back-off", async () => {
+    await setMode("AUTO");
+    const id = await newObligation();
+    const { ex, sched } = engine();
+    await sched.tick();
+    fx.requestErrors.push(http(503), http(503));
+    await sched.tick();
+    expect((await ob(id)).status).toBe("APPROVED");
+    clock = new Date(NOW.getTime() + DEFAULT_RETRY_MS + 1);
+    await sched.tick(); // second 503: now 120 s
+    expect(await auditData("FIRM_REQUEST_FAILED")).toMatchObject({ httpStatus: 503 });
+    clock = new Date(clock.getTime() + DEFAULT_RETRY_MS + 1);
+    expect(ex.isDeferred(id)).toBe(true);
+    clock = new Date(clock.getTime() + DEFAULT_RETRY_MS);
+    await sched.tick();
+    expect((await ob(id)).status).toBe("PAID");
+    expect(wallet.inner.executed).toHaveLength(1);
+  });
+});
+
+describe("relay timeout and quote expiry during execute (D3-B1)", () => {
+  it("relay_unreachable is a timeout, not a refusal: stays EXECUTING, quote not released, no resend before reconcile", async () => {
+    await setMode("AUTO");
+    const id = await newObligation();
+    const { sched } = engine();
+    await sched.tick();
+    wallet.throwNext = new SessionWalletError("RELAY_FAILED", "no answer from the relay", { altanaCode: "relay_unreachable" });
+    await sched.tick();
+    expect((await ob(id)).status).toBe("EXECUTING");
+    expect(await actions(id)).toContain("EXECUTE_UNCERTAIN");
+    expect(fxCalls("cancel")).toHaveLength(0);
+
+    await sched.tick(); // quote alive, no transfer: wait
+    expect(fxCalls("request")).toHaveLength(1);
+
+    clock = new Date(clock.getTime() + 61_000); // quote lapsed: the swap cannot fill any more
+    await sched.tick();
+    expect(await actions(id)).toContain("RECONCILED_RETRY");
+    expect((await ob(id)).status).toBe("PAID");
+    expect(wallet.inner.executed).toHaveLength(1);
+  });
+
+  it("the quote expires while the batch is pending: reconcile first, then one fresh quote, one payment", async () => {
+    await setMode("AUTO");
+    const id = await newObligation();
+    const { sched } = engine();
+    await sched.tick();
+    wallet.beforeExecute = () => {
+      clock = new Date(clock.getTime() + 90_000); // the relay sat on it past expiresAt
+      wallet.beforeExecute = undefined;
+    };
+    wallet.inner.failNext("PENDING", 100);
+    await sched.tick();
+    expect((await ob(id)).status).toBe("EXECUTING");
+    expect(fxCalls("request")).toHaveLength(1);
+
+    await sched.tick(); // RFQ expired, no transfer since the lock -> APPROVED -> fresh quote -> PAID
+    const acts = await actions(id);
+    expect(acts.indexOf("RECONCILED_RETRY")).toBeGreaterThan(acts.indexOf("EXECUTE_UNCERTAIN"));
+    expect(fxCalls("request")).toHaveLength(2);
+    expect((await ob(id)).status).toBe("PAID");
+    expect(wallet.inner.executed).toHaveLength(1);
+  });
+
+  it("a definitive refusal after expiry (relay code 3xx) releases the quote and goes back to APPROVED", async () => {
+    await setMode("AUTO");
+    const id = await newObligation();
+    const { sched } = engine();
+    await sched.tick();
+    wallet.inner.failNext("RELAY_FAILED", 300);
+    await sched.tick();
+    expect((await ob(id)).status).toBe("APPROVED");
+    expect(fxCalls("cancel")).toHaveLength(1);
+    expect(wallet.inner.executed).toHaveLength(0);
+  });
+
+  it("the quote runs short before sending (slow allowance read): rejected at send time, nothing sent", async () => {
+    await setMode("AUTO");
+    const id = await newObligation();
+    const { sched } = engine();
+    await sched.tick();
+    chain.onAllowance = () => {
+      clock = new Date(clock.getTime() + 50_000); // 10 s left of 60
+      chain.onAllowance = undefined;
+    };
+    await sched.tick();
+    expect((await ob(id)).status).toBe("APPROVED");
+    expect((await auditData("QUOTE_REJECTED"))["problems"].join()).toMatch(/at send time/);
+    expect(fxCalls("cancel")).toHaveLength(1);
+    expect(wallet.inner.executed).toHaveLength(0);
+  });
+});
+
+describe("local dust audit (D3-B1)", () => {
+  it("the same leftover is reported once; a changed balance is reported again", async () => {
+    await setMode("AUTO");
+    chain.balances.set(getAddress(CNGN), 5_000_000n);
+    const { ex } = engine();
+    await ex.checkDust(["cNGN"]);
+    await ex.checkDust(["cNGN", "cNGN"]);
+    chain.balances.set(getAddress(CNGN), 7_000_000n);
+    await ex.checkDust(["cNGN"]);
+    chain.balances.set(getAddress(CNGN), 5_000n); // below 0.01 cNGN: not dust
+    await ex.checkDust(["cNGN"]);
+    const rows = await ctx.prisma.auditEvent.findMany({ where: { action: "LOCAL_DUST" }, orderBy: { id: "asc" } });
+    expect(rows.map((r) => JSON.parse(r.data).balance)).toEqual(["5000000", "7000000"]);
   });
 });

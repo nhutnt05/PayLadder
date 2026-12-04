@@ -72,3 +72,4 @@
 | Q-INT-2 | Named payer: an independent small team (best) or a team member (fallback). | 2 Dec |
 | Q-INT-3 | Week budget ≤ 150 USD₮ + **~20 CELO** for KeyStore fees (was ~2; mainnet quote 4 Dec: ≈ 9.78 CELO per registration, see Q-ALT-12). | 2 Dec |
 | Q-INT-4 | If Q-TAG-3 = "no": switch to two executes (Architecture §3). Decide by 3 Dec 20:00 ICT. | 3 Dec |
+| Q-INT-5 | When the engine forces the mode back to APPROVE (session error, untagged tx), payouts AUTO had already approved are now **held**: they stay `APPROVED`, are not executed, and get one `AUTO_APPROVAL_HELD` audit entry. The owner can only reject them or turn AUTO back on, because the state machine forbids `APPROVED → AWAITING_APPROVAL` (core test). Allow that edge so they reappear on the Approvals page? | before D4 |

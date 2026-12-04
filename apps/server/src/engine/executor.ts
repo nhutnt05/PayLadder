@@ -32,6 +32,8 @@ import type { ChainReader } from "./chainReader.js";
 export const MIN_QUOTE_LIFETIME_MS = 15_000;
 /** Back-off when Textile gives no retryAfterMs, or after a rejected quote / failed request. */
 export const DEFAULT_RETRY_MS = 60_000;
+/** Ceiling for the doubling back-off on Textile 429 / 5xx / timeouts (60 s, 120 s, 240 s, 480 s). */
+export const MAX_BACKOFF_MS = 480_000;
 export const CELO_CHAIN_ID = 42220;
 
 type Tx = Prisma.TransactionClient;
@@ -103,6 +105,12 @@ function rawWithoutClaim(q: unknown): string {
   return toJsonText(q).replace(/"claimToken":"[^"]*"/g, '"claimToken":"[stored separately]"');
 }
 
+function textileInfo(e: unknown): Record<string, unknown> {
+  if (e instanceof TextileApiError) return { httpStatus: e.httpStatus, code: e.code, reason: e.reason, retryAfterSec: e.retryAfterSec };
+  if (e instanceof TextileTimeoutError) return { timeout: true };
+  return {};
+}
+
 export class Executor {
   readonly #d: EngineDeps;
   readonly #now: () => Date;
@@ -111,6 +119,8 @@ export class Executor {
   readonly #tickers: Readonly<Record<string, string>>;
   /** obligationId -> earliest time to try again (no_quote retryAfterMs, rejected quote). In memory. */
   readonly #notBefore = new Map<number, number>();
+  /** obligationId -> consecutive transient Textile failures (for the doubling back-off). In memory. */
+  readonly #textileFailures = new Map<number, number>();
 
   constructor(deps: EngineDeps) {
     this.#d = deps;
@@ -135,6 +145,30 @@ export class Executor {
 
   #defer(id: number, ms: number | undefined): void {
     this.#notBefore.set(id, this.#now().getTime() + (ms ?? DEFAULT_RETRY_MS));
+  }
+
+  /**
+   * Back-off after a failed Textile call (fx-docs.textilecredit.com errors.html: 429, 502, 503 are
+   * transient and 500 may be retried; a time-window 429 carries Retry-After). Retry-After wins; other
+   * transient failures double from DEFAULT_RETRY_MS up to MAX_BACKOFF_MS; anything else waits
+   * DEFAULT_RETRY_MS. Returns the delay used, for the audit.
+   */
+  #textileBackoff(id: number, e: unknown): number {
+    const transient = e instanceof TextileTimeoutError || (e instanceof TextileApiError && e.retryable) || e instanceof TypeError;
+    let ms = DEFAULT_RETRY_MS;
+    if (e instanceof TextileApiError && e.retryAfterSec !== undefined && e.retryAfterSec > 0) {
+      ms = e.retryAfterSec * 1000;
+    } else if (transient) {
+      const n = (this.#textileFailures.get(id) ?? 0) + 1;
+      this.#textileFailures.set(id, n);
+      ms = Math.min(DEFAULT_RETRY_MS * 2 ** (n - 1), MAX_BACKOFF_MS);
+    }
+    this.#defer(id, ms);
+    return ms;
+  }
+
+  #textileOk(id: number): void {
+    this.#textileFailures.delete(id);
   }
 
   #armed(): boolean {
@@ -203,10 +237,11 @@ export class Executor {
     try {
       p = await this.#d.fx.preview({ sellToken: t.sell, buyToken: t.buy, buyAmount: amountLocal });
     } catch (e) {
-      await this.#audit(this.#d.prisma, "PREVIEW_FAILED", id, { error: (e as Error).message });
-      this.#defer(id, DEFAULT_RETRY_MS);
+      const retryInMs = this.#textileBackoff(id, e);
+      await this.#audit(this.#d.prisma, "PREVIEW_FAILED", id, { error: (e as Error).message, ...textileInfo(e), retryInMs });
       return "deferred";
     }
+    this.#textileOk(id);
     if (p.status === "no_quote") {
       await this.#audit(this.#d.prisma, "PREVIEW_NO_QUOTE", id, { reason: p.reason, retryAfterMs: p.retryAfterMs });
       this.#defer(id, p.retryAfterMs);
@@ -223,7 +258,11 @@ export class Executor {
     const perPayoutMax = BigInt(s.perPayoutMaxUsdt);
     const suggestion = approvedMaxFromPreview(p.takerPays, s.approveToleranceBps);
 
+    // AUTO executes without the owner only when every condition holds (D3-B1); otherwise it waits.
+    const w = conversionWindow(o.dueAt, s);
+    const t0 = this.#now().getTime();
     const reasons: string[] = [];
+    if (t0 < w.opensAt.getTime() || t0 > w.closesAt.getTime()) reasons.push(`outside the conversion window ${w.opensAt.toISOString()} → ${w.closesAt.toISOString()}`);
     if (p.takerPays > maxUsdt) reasons.push(`preview ${p.takerPays} > maxUsdt ${maxUsdt}`);
     if (p.takerPays > perPayoutMax) reasons.push(`preview ${p.takerPays} > perPayoutMaxUsdt ${perPayoutMax}`);
     if (rate.deviationBps === undefined) reasons.push(`deviation unknown: ${rate.noReference}`);
@@ -270,6 +309,7 @@ export class Executor {
     const prisma = this.#d.prisma;
     const now = this.#now();
     // a. Lock. The conditional update refuses a row that is already EXECUTING (or anything else).
+    if (await this.#holdAutoApproval(id)) return "waiting";
     const o = await prisma.$transaction(async (tx) => {
       const row = await tx.obligation.findUnique({ where: { id }, include: { recipient: true } });
       if (!row || row.status !== "APPROVED" || row.approvedMaxUsdt === null) return null;
@@ -299,8 +339,11 @@ export class Executor {
     try {
       res = await this.#d.fx.request({ sellToken: t.sell, buyToken: t.buy, buyAmount: amountLocal, taker: wallet });
     } catch (e) {
-      return unlock("FIRM_REQUEST_FAILED", { error: (e as Error).message, ...(e instanceof TextileApiError ? { code: e.code, reason: e.reason } : {}) }, DEFAULT_RETRY_MS);
+      const r = await unlock("FIRM_REQUEST_FAILED", { error: (e as Error).message, ...textileInfo(e) }, DEFAULT_RETRY_MS);
+      this.#textileBackoff(id, e); // replaces unlock's default delay
+      return r;
     }
+    this.#textileOk(id);
     if (res.status === "no_quote") {
       return unlock("FIRM_NO_QUOTE", { reason: res.reason, retryAfterMs: res.retryAfterMs }, res.retryAfterMs);
     }
@@ -399,7 +442,13 @@ export class Executor {
       return "dry_run";
     }
 
-    // f. Armed.
+    // f. Armed. The allowance read took time: re-check the quote still has MIN_QUOTE_LIFETIME_MS
+    //    left, so we never send a batch whose quote may lapse while it is in flight.
+    const leftNow = q.expiresAt.getTime() - this.#now().getTime();
+    if (leftNow < MIN_QUOTE_LIFETIME_MS) {
+      const cancelled = await cancel();
+      return unlock("QUOTE_REJECTED", { ...figures, problems: [`only ${leftNow} ms before expiresAt at send time (need ${MIN_QUOTE_LIFETIME_MS})`], cancel: cancelled }, 0);
+    }
     let first;
     try {
       first = await this.#d.wallet.execute(batches[0]!);
@@ -505,7 +554,11 @@ export class Executor {
       ...(se ? { kind: se.kind, statusCode: se.statusCode, altanaCode: se.altanaCode, callsId: se.callsId, txHash: se.txHash } : {}),
     };
     // Not provably "nothing happened": keep EXECUTING, reconcile decides from the chain (no resend).
-    if (!se || se.kind === "PENDING" || se.kind === "UNKNOWN") {
+    // relay_unreachable = "no answer from the relay" (docs.altana.network/sdk/errors): the bundle may
+    // have been accepted before the connection dropped, so it is a timeout, not a refusal. If the firm
+    // quote expires meanwhile, the swap cannot fill and the atomic batch reverts; reconcile then sees
+    // the RFQ expired and no transfer, and only then allows a fresh quote.
+    if (!se || se.kind === "PENDING" || se.kind === "UNKNOWN" || se.altanaCode === "relay_unreachable") {
       await this.#audit(prisma, "EXECUTE_UNCERTAIN", id, info, { dryRun: false });
       return "uncertain";
     }
@@ -672,6 +725,33 @@ export class Executor {
 
   // ---- other ------------------------------------------------------------------------------------
 
+  /**
+   * An obligation AUTO approved (no owner approval) must not execute once the mode is APPROVE, e.g.
+   * after MODE_FORCED_APPROVE. It is held, not executed, and audited once; the owner can reject it or
+   * turn AUTO back on. (The state machine has no APPROVED -> AWAITING_APPROVAL edge.)
+   */
+  async #holdAutoApproval(id: number): Promise<boolean> {
+    const prisma = this.#d.prisma;
+    const s = await getOrCreateSettings(prisma);
+    if (s.mode !== "APPROVE") return false;
+    const o = await prisma.obligation.findUnique({ where: { id } });
+    if (!o || o.status !== "APPROVED") return false;
+    const events = await prisma.auditEvent.findMany({
+      where: { refType: "Obligation", refId: String(id), action: { in: ["PREVIEW", "OBLIGATION_APPROVED", "AUTO_APPROVAL_HELD"] } },
+      orderBy: { id: "desc" },
+    });
+    const decision = events.find((e) => e.action !== "AUTO_APPROVAL_HELD");
+    const autoApproved = decision?.action === "PREVIEW" && (JSON.parse(decision.data) as { decision?: string }).decision === "AUTO_APPROVED";
+    if (!autoApproved) return false;
+    if (events[0]?.action !== "AUTO_APPROVAL_HELD") {
+      await this.#audit(prisma, "AUTO_APPROVAL_HELD", id, {
+        reason: "approved by AUTO, but the mode is now APPROVE: not executed without the owner",
+        approvedMaxUsdt: o.approvedMaxUsdt,
+      });
+    }
+    return true;
+  }
+
   /** Planner FAIL: the window closed before the payout could run. */
   async fail(id: number, reason: string): Promise<StepResult> {
     const o = await this.#load(id);
@@ -698,6 +778,12 @@ export class Executor {
       try {
         const bal = await this.#d.chain.balanceOf(TOKENS[sym].address, wallet);
         if (bal > dust) {
+          // One entry per change: the same leftover is not re-reported after every payout.
+          const last = await this.#d.prisma.auditEvent.findFirst({
+            where: { action: "LOCAL_DUST", refType: "Wallet", refId: wallet, data: { contains: `"token":"${sym}"` } },
+            orderBy: { id: "desc" },
+          });
+          if (last && (JSON.parse(last.data) as { balance?: string }).balance === bal.toString()) continue;
           await appendAudit(this.#d.prisma, { actor: "agent", action: "LOCAL_DUST", refType: "Wallet", refId: wallet, data: { token: sym, balance: bal, threshold: dust } });
         }
       } catch (e) {

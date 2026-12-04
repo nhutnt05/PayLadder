@@ -110,6 +110,13 @@ describe("dashboard attention (D4-C1)", () => {
     expect(a!.next).toMatch(/Send USD₮ to the agent wallet/);
   });
 
+  it("several held approvals read in the plural (D5-B1)", () => {
+    const [a] = attention(status({ alerts: [ev("AUTO_APPROVAL_HELD", "2026-12-05T08:00:00Z", { refId: "4" }), ev("AUTO_APPROVAL_HELD", "2026-12-05T08:01:00Z", { refId: "9" })] }), NOW);
+    expect(a!.title).toBe("2 payouts approved by AUTO, now on hold");
+    expect(a!.detail).toBe("Obligations #4, #9 were approved automatically, but the mode is now APPROVE, so they will not be paid without you.");
+    expect(a!.next).toMatch(/let them run, or reject them/);
+  });
+
   it("held approvals are not shown once AUTO is back on", () => {
     expect(keys(status({ mode: "AUTO", alerts: [ev("AUTO_APPROVAL_HELD", "2026-12-05T08:00:00Z")] }))).toEqual([]);
   });

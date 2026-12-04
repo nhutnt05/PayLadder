@@ -108,16 +108,20 @@ export const engineRoutes =
       }
 
       const window = { leadTimeMin: settings.leadTimeMin, safetyMarginMin: settings.safetyMarginMin };
-      const recentAlerts = await prisma.auditEvent.findMany({
+      // Newest event per (action, subject) of the last 24 h, so a repeated alert (SESSION_LIMIT on every
+      // retry) cannot push a rarer, earlier one (CRITICAL_UNTAGGED, RECONCILE_MANUAL) out of the list (D5-B1).
+      const latest = await prisma.auditEvent.groupBy({
+        by: ["action", "refType", "refId"],
         where: { action: { in: [...ALERT_ACTIONS] }, ts: { gte: new Date(t.getTime() - DAY_MS) } },
-        orderBy: { id: "desc" },
-        take: 20,
+        _max: { id: true },
       });
+      const latestIds = latest.map((g) => g._max.id).filter((id): id is number => id !== null);
+      const recentAlerts = await prisma.auditEvent.findMany({ where: { id: { in: latestIds } }, orderBy: { id: "desc" } });
       const waitingIds = [...new Set(recentAlerts.filter((a) => WHILE_APPROVED.has(a.action) && a.refType === "Obligation").map((a) => Number(a.refId)))].filter(Number.isSafeInteger);
       const stillApproved = new Set(
         (await prisma.obligation.findMany({ where: { id: { in: waitingIds }, status: "APPROVED" }, select: { id: true } })).map((o) => String(o.id)),
       );
-      const alerts = recentAlerts.filter((a) => !WHILE_APPROVED.has(a.action) || stillApproved.has(String(a.refId)));
+      const alerts = recentAlerts.filter((a) => !WHILE_APPROVED.has(a.action) || stillApproved.has(String(a.refId))).slice(0, 20);
       const payouts = await prisma.payout.findMany({
         orderBy: { id: "desc" },
         take: 5,

@@ -174,6 +174,19 @@ describe("alerts for the owner (D4-C1)", () => {
     expect(alerts[1]).toMatchObject({ refId: "3", data: { error: "cap", password: "[REDACTED]" } });
   });
 
+  it("a repeated alert cannot push an earlier critical one out: newest per (action, subject) (D5-B1)", async () => {
+    ctx = await makeApp({ engine: fake(true) });
+    const at = (minAgo: number) => new Date(NOW.getTime() - minAgo * 60_000);
+    await ctx.prisma.auditEvent.create({ data: { actor: "agent", action: "CRITICAL_UNTAGGED", refType: "Obligation", refId: "5", data: "{}", txHash: "0xabc", ts: at(120) } });
+    // The cap is hit and the owner-approved obligation #3 is retried every minute: one SESSION_LIMIT each time.
+    for (let i = 25; i >= 1; i--) {
+      await ctx.prisma.auditEvent.create({ data: { actor: "agent", action: "SESSION_LIMIT", refType: "Obligation", refId: "3", data: JSON.stringify({ error: `try ${i}` }), ts: at(i) } });
+    }
+    const alerts = (await call("GET", "/status")).body.alerts;
+    expect(alerts.map((a: any) => `${a.action}#${a.refId}`)).toEqual(["SESSION_LIMIT#3", "CRITICAL_UNTAGGED#5"]);
+    expect(alerts[0].data).toEqual({ error: "try 1" }); // the newest refusal
+  });
+
   it("held / short-of-USD₮ alerts disappear once the obligation leaves APPROVED (D5-B1)", async () => {
     ctx = await makeApp({ engine: fake(true) });
     const r = await createRecipient(ctx.app);

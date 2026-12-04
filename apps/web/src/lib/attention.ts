@@ -127,8 +127,11 @@ export function attention(s: Status, nowMs: number): Attention[] {
       key: "held",
       tone: "amber",
       title: `${ids.length} payout${ids.length === 1 ? "" : "s"} approved by AUTO, now on hold`,
-      detail: `Obligation ${ids.map((i) => `#${i}`).join(", ")} was approved automatically, but the mode is now APPROVE, so it will not be paid without you.`,
-      next: "Switch to AUTO to let it run, or reject it on the Obligations page.",
+      detail:
+        ids.length === 1
+          ? `Obligation #${ids[0]} was approved automatically, but the mode is now APPROVE, so it will not be paid without you.`
+          : `Obligations ${ids.map((i) => `#${i}`).join(", ")} were approved automatically, but the mode is now APPROVE, so they will not be paid without you.`,
+      next: ids.length === 1 ? "Switch to AUTO to let it run, or reject it on the Obligations page." : "Switch to AUTO to let them run, or reject them on the Obligations page.",
     });
   }
   return out;

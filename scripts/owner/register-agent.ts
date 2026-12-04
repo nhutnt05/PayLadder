@@ -20,10 +20,16 @@
 //    separate transaction without our tag (Q-ALT-11, Q-TAG-5).
 //  - If this is the wallet's first admin action, the SDK also prepends the KeyStore registration, paid in
 //    CELO (≈ 9.78 CELO on mainnet, 03 Q-ALT-12). --dry-run shows the amount.
+//  - --direct: no Altana relay and no KeyStore fee. The wallet is an EIP-7702 account created from the
+//    admin key, so the wallet address IS that key's EOA (docs.altana.network/use-cases/7-onboard-from-
+//    browser-wallets: "their existing EOA *becomes* the smart account — same address"). The key sends
+//    register(agentURI) itself as a plain transaction tagged payladder,<ATTRIBUTION_CODE>
+//    (packages/chain/src/direct.ts), paying only gas. msg.sender is still the wallet, so the wallet owns
+//    the identity, as the hackathon requires ("register its ERC-8004 identity from that wallet").
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { ALTANA_NETWORKS, assertArmed, createNetworkPublicClient, explorerTx, parseNetwork, verifyTag } from "@payladder/chain";
+import { ALTANA_NETWORKS, assertArmed, createDirectSender, createNetworkPublicClient, explorerTx, parseNetwork, verifyTag } from "@payladder/chain";
 import { fromBase } from "@payladder/core";
 import {
   AGENT_CARD_PATH,
@@ -50,6 +56,7 @@ const { values } = parseArgs({
     branch: { type: "string", default: "main" },
     "agent-id": { type: "string" },
     force: { type: "boolean", default: false },
+    direct: { type: "boolean", default: false },
   },
   strict: true,
 });
@@ -66,6 +73,19 @@ const wallet = ctx.wallet.address;
 const card = buildAgentCard();
 const cardUrl = githubRawUrl(undefined, values.branch);
 const resumeId = values["agent-id"] === undefined ? undefined : parseAgentId(values["agent-id"]);
+const rpcUrl = network === "mainnet" ? ctx.env.CELO_RPC_URL : undefined;
+const direct = values.direct
+  ? createDirectSender({
+      network,
+      privateKey: ctx.env.OWNER_ADMIN_KEY,
+      attributionCode: ctx.env.ATTRIBUTION_CODE,
+      flags: () => ctx.env.flags,
+      ...(rpcUrl ? { rpcUrl } : {}),
+    })
+  : undefined;
+if (direct && direct.address !== wallet) {
+  throw new Error(`--direct: the admin key's address ${direct.address} is not the wallet ${wallet}; refusing to register from another address`);
+}
 
 function parseAgentId(s: string): bigint {
   if (!/^(0|[1-9][0-9]*)$/.test(s)) throw new Error("--agent-id must be a non-negative integer");
@@ -100,7 +120,8 @@ console.log(`Network:   ${chainLabel(network)}`);
 console.log(`Wallet:    ${wallet}  (owner of the identity: the registry mints to msg.sender)`);
 console.log(`Registry:  ${registry}`);
 console.log(`Agent URI: ${mode === "github" ? cardUrl : "data:application/json;base64,… (onchain)"}`);
-console.log(`Tag codes: altana,payladder,${ctx.env.ATTRIBUTION_CODE}`);
+console.log(`Tag codes: ${direct ? direct.codes.join(",") : `altana,payladder,${ctx.env.ATTRIBUTION_CODE}`}`);
+console.log(`Path:      ${direct ? "direct (plain transaction from the wallet's own key, gas only, no KeyStore fee)" : "Altana relay (client.execute)"}`);
 
 const owned = await erc8004AgentCount(cfg, wallet);
 console.log(`Identities this wallet owns now: ${owned}`);
@@ -133,6 +154,21 @@ if (values["dry-run"]) {
     call = resumeId === undefined ? buildRegisterCall(chainId, card) : buildSetUriCall(chainId, resumeId, completeCard(card, resumeId, chainId));
   }
   console.log(`\nAgent card:\n${cardText(card)}`);
+  if (direct) {
+    const bal = await publicClient.getBalance({ address: wallet });
+    try {
+      const e = await direct.estimate(call);
+      console.log("DRY RUN (direct): eth_estimateGas simulated the tagged call; nothing signed or sent");
+      console.log(`  gas:                    ${e.gas}`);
+      console.log(`  max fee:                ${fmt(e.maxFeeWei, ZERO)}  (gas × maxFeePerGas; the real fee is usually lower)`);
+      console.log(`  wallet ${native.symbol} balance: ${fromBase(bal, native.decimals)} -> ${bal >= e.maxFeeWei ? "enough" : "NOT ENOUGH"}`);
+    } catch (e) {
+      console.log(`DRY RUN (direct): simulation failed: ${(e as Error).message}`);
+      process.exit(1);
+    }
+    if (mode === "data" && resumeId === undefined) console.log("  (step 2, setAgentURI, is a second transaction with its own fee)");
+    process.exit(0);
+  }
   let q;
   try {
     q = await ctx.client.quoteExecute({ wallet: ctx.wallet, signer: ctx.signer, calls: [call], agentIdentity: false });
@@ -173,6 +209,7 @@ const evidence: Record<string, unknown> = {
   wallet,
   registry,
   agentUri: mode === "github" ? cardUrl : "data: URI",
+  path: direct ? "direct" : "altana-relay",
 };
 const saveEvidence = () => {
   const file = join(evidenceDir, `${stamp}-erc8004-${network}.json`);
@@ -181,6 +218,17 @@ const saveEvidence = () => {
 };
 
 async function send(label: string, call: RegistryCall) {
+  if (direct) {
+    const r = await direct.send(call);
+    console.log(`\n${label}: CONFIRMED (direct)`);
+    console.log(`  tx:        ${r.txHash}`);
+    console.log(`  celoscan:  ${explorerTx(network, r.txHash)}`);
+    console.log(`  fee:       ${fmt(r.feeWei, ZERO)}`);
+    const tag = { tagVerified: r.tagVerified, codes: r.codes };
+    console.log(`  verifyTag: ${JSON.stringify(tag)}`);
+    if (!tag.tagVerified) console.error("  WARNING: this transaction does NOT carry our attribution code.");
+    return { hash: r.txHash, tag };
+  }
   const result = await ctx.client.execute({ wallet: ctx.wallet, signer: ctx.signer, calls: [call], agentIdentity: false });
   console.log(`\n${label}: ${result.status}${result.statusCode !== undefined ? ` (relay code ${result.statusCode})` : ""}`);
   if (!result.transactionHash) throw new Error(`${label}: no transaction hash (callsId ${result.callsId})`);

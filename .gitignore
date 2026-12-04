@@ -29,3 +29,7 @@ doc/*
 
 # Recipient feedback requests: contain the recipient's address (scripts/feedback-request.ts).
 .feedback/
+
+# Sandbox (Celo Sepolia only): faucet/deployer key and the encryption secret for per-user agent session keys.
+.sandbox/
+.next-*/

@@ -1,5 +1,6 @@
 // Server configuration. Secrets come from .env (docs/01 §7) and are never echoed in errors.
 import { z } from "zod";
+import { isLoopbackHost } from "./localAccess.js";
 import { parseOwners } from "./walletAuth.js";
 
 export class ServerEnvError extends Error {
@@ -10,6 +11,8 @@ export interface ServerEnv {
   adminPassword: string;
   /** Wallets that may sign in to the web console (SIWE). Empty: wallet sign-in off. */
   ownerAddresses: string[];
+  /** Console opens without sign-in: loopback SERVER_HOST and REQUIRE_SIGN_IN not true. */
+  localOpen: boolean;
   host: string;
   port: number;
   /** Origin allowed by CORS (apps/web dev server). */
@@ -28,6 +31,7 @@ const schema = z.object({
   WEB_ORIGIN: z.url().default("http://localhost:3000"),
   TEXTILE_API_KEY: z.string().optional(),
   OWNER_ADDRESSES: z.string().optional(),
+  REQUIRE_SIGN_IN: z.enum(["true", "false"]).optional(),
 });
 
 export function loadServerEnv(source: Record<string, string | undefined> = process.env): ServerEnv {
@@ -46,9 +50,16 @@ export function loadServerEnv(source: Record<string, string | undefined> = proce
   } catch (err) {
     throw new ServerEnvError((err as Error).message);
   }
+  const loopback = isLoopbackHost(e.SERVER_HOST);
+  if (!loopback && ownerAddresses.length === 0) {
+    throw new ServerEnvError(
+      `SERVER_HOST=${e.SERVER_HOST} makes the API reachable beyond this machine, so the console needs a sign-in: set OWNER_ADDRESSES (or bind to 127.0.0.1)`,
+    );
+  }
   return {
     adminPassword: e.ADMIN_PASSWORD,
     ownerAddresses,
+    localOpen: loopback && e.REQUIRE_SIGN_IN !== "true",
     host: e.SERVER_HOST,
     port: e.SERVER_PORT,
     webOrigin: e.WEB_ORIGIN,

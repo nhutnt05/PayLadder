@@ -28,7 +28,15 @@ export interface PreflightFacts {
   tokens: { usdt: Address; local: Address };
   /** Session read, or why it could not be read. */
   session:
-    | { ok: true; expiresAt: Date; expired: boolean; revoked: boolean | undefined; caps: { token: Address | undefined; limit: bigint; period: string }[] }
+    | {
+        ok: true;
+        expiresAt: Date;
+        expired: boolean;
+        revoked: boolean | undefined;
+        caps: { token: Address | undefined; limit: bigint; period: string }[];
+        /** "direct": no session; the wallet's own key signs, caps are the off-chain direct policy. */
+        mode?: "session" | "direct";
+      }
     | { ok: false; error: string };
   /**
    * Spent today per token (lower-case address), estimated from our own audit log (live PAID entries
@@ -119,7 +127,8 @@ export function evaluatePreflight(f: PreflightFacts): Check[] {
     if (s.ok) {
       const fee = f.relay.ok && f.relay.feeToken.toLowerCase() === f.tokens.usdt.toLowerCase() ? f.relay.fee : 0n;
       capCheck(add, s.caps, f.tokens.usdt, "USD₮", p.takerPays + fee, f.spentToday, (v) => usd(v));
-      capCheck(add, s.caps, f.tokens.local, o.token, o.amountLocal, f.spentToday, local);
+      if (s.mode === "direct") add(`${o.token} spend cap`, "pass", "direct mode: local tokens have no daily cap; the transfer amount is exactly the obligation");
+      else capCheck(add, s.caps, f.tokens.local, o.token, o.amountLocal, f.spentToday, local);
     }
 
     // Funds actually in the wallet.

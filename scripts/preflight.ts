@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createAltanaSessionWallet, type SessionWallet } from "@payladder/altana";
 import { createNetworkPublicClient, loadChainEnv, loadSafetyFlags, TOKENS, type TokenSymbol } from "@payladder/chain";
-import { createPrisma, spentTodayFromAudit } from "@payladder/server";
+import { createPrisma, DEFAULT_TEXTILE_REACTOR, directWalletFromEnv, spentTodayFromAudit } from "@payladder/server";
 import { TextileFxProvider, TICKER_FOR_LOCAL } from "@payladder/textile";
 import { encodeFunctionData, erc20Abi, type Address } from "viem";
 import { MAINNET_DEFAULT_REACTOR } from "./owner/policy.mainnet.js";
@@ -46,9 +46,19 @@ try {
   let session: PreflightFacts["session"];
   let relay: PreflightFacts["relay"];
   try {
-    wallet = createAltanaSessionWallet({ network: "mainnet", baseDir: repoRoot });
+    // WALLET_MODE=direct: the wallet's own key, off-chain policy (apps/server/src/engine/directWallet.ts).
+    wallet =
+      process.env["WALLET_MODE"] === "direct"
+        ? directWalletFromEnv({
+            env: process.env,
+            chainEnv: loadChainEnv(),
+            baseDir: repoRoot,
+            reactor: (process.env["TEXTILE_REACTOR"] || DEFAULT_TEXTILE_REACTOR) as Address,
+            prisma,
+          })
+        : createAltanaSessionWallet({ network: "mainnet", baseDir: repoRoot });
     const st = await wallet.status();
-    session = { ok: true, expiresAt: st.expiresAt, expired: st.expired, revoked: st.revoked, caps: st.caps };
+    session = { ok: true, expiresAt: st.expiresAt, expired: st.expired, revoked: st.revoked, caps: st.caps, mode: st.mode ?? "session" };
   } catch (e) {
     session = { ok: false, error: msg(e) };
   }

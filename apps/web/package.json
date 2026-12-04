@@ -2,16 +2,18 @@
   "name": "@payladder/web",
   "version": "0.0.0",
   "private": true,
-  "description": "Next.js 14 owner dashboard: talks only to apps/server.",
+  "description": "Next.js 14: public sandbox, judges and Proof pages, and the owner console. Talks only to apps/server.",
   "type": "module",
   "scripts": {
     "dev": "next dev -H 127.0.0.1 -p 3000",
     "build": "next build",
     "start": "next start -H 127.0.0.1 -p 3000",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "e2e:sandbox": "node e2e/sandbox.e2e.mjs"
   },
   "dependencies": {
+    "@payladder/chain": "workspace:*",
     "@payladder/core": "workspace:*",
     "next": "14.2.35",
     "react": "^18.3.1",
@@ -22,6 +24,7 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "autoprefixer": "^10.4.20",
+    "playwright-core": "^1.49.0",
     "postcss": "^8.4.49",
     "tailwindcss": "3.4.19",
     "typescript": "catalog:",

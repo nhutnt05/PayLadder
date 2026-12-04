@@ -4,6 +4,7 @@ import type { PrismaClient } from "@prisma/client";
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
 import { ADMIN_HEADER, passwordMatches } from "./auth.js";
 import { installErrorHandler } from "./errors.js";
+import { LOCAL_HEADER, localRequestAllowed } from "./localAccess.js";
 import { loadSafetyFlags } from "@payladder/chain";
 import type { EngineHandle } from "./engine/handle.js";
 import { auditRoutes } from "./routes/audit.js";
@@ -11,7 +12,9 @@ import { authRoutes } from "./routes/auth.js";
 import { engineRoutes } from "./routes/engine.js";
 import { obligationRoutes } from "./routes/obligations.js";
 import { recipientRoutes } from "./routes/recipients.js";
+import { publicRoutes, type PublicInfo } from "./routes/public.js";
 import { settingsRoutes } from "./routes/settings.js";
+import { SANDBOX_TOKEN_HEADER, sandboxRoutes, type SandboxDeps } from "./sandbox/routes.js";
 import { bearerToken, WalletAuth } from "./walletAuth.js";
 
 export const API_PREFIX = "/api/v1";
@@ -29,6 +32,11 @@ export interface BuildAppOptions {
   adminPassword: string;
   /** Wallets allowed to sign in to the web console (OWNER_ADDRESSES). Empty: wallet sign-in off. */
   ownerAddresses?: readonly string[];
+  /**
+   * Local console mode: the API listens on loopback only, so the console needs no sign-in. Requests must
+   * still pass localRequestAllowed() (custom header, same origin, loopback Host and peer). Default false.
+   */
+  localOpen?: boolean;
   /** Extra secret values to scrub from audit output. */
   extraSecrets?: readonly string[];
   webOrigin?: string;
@@ -36,6 +44,10 @@ export interface BuildAppOptions {
   /** Payout engine view for /status, /approvals, /engine/tick. Default: off. */
   engine?: EngineHandle;
   logger?: FastifyServerOptions["logger"];
+  /** Public sandbox (Celo Sepolia). Absent: FEATURE_SANDBOX off or not deployed; its routes 404. */
+  sandbox?: SandboxDeps;
+  /** Public /judges and Proof. Absent: FEATURE_PROOF off; its routes 404. */
+  publicInfo?: PublicInfo;
 }
 
 export interface RouteEntry {
@@ -69,16 +81,25 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(cors, {
     origin: webOrigin,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allowedHeaders: ["content-type", "authorization", ADMIN_HEADER],
+    allowedHeaders: ["content-type", "authorization", ADMIN_HEADER, LOCAL_HEADER, SANDBOX_TOKEN_HEADER],
   });
 
-  // Auth: everything except GET /health, the two sign-in steps and CORS preflights needs either an owner
-  // wallet session (web console, "Authorization: Bearer <token>") or the admin password header (scripts).
-  const PUBLIC = new Set(["/health", `${API_PREFIX}/auth/challenge`, `${API_PREFIX}/auth/verify`]);
+  // Auth: everything except GET /health, GET /auth/mode, the two sign-in steps and CORS preflights needs
+  // one of: a local-console request (localOpen only), an owner wallet session ("Authorization: Bearer"),
+  // or the admin password header (scripts).
+  const localOpen = opts.localOpen ?? false;
+  const PUBLIC_GET = new Set(["/health", `${API_PREFIX}/auth/mode`]);
+  const PUBLIC_POST = new Set([`${API_PREFIX}/auth/challenge`, `${API_PREFIX}/auth/verify`]);
+  // The public sandbox and the read-only judges/Proof routes carry their own rules (visitor token,
+  // rate limits) and never reach owner data.
+  const PUBLIC_PREFIXES = [`${API_PREFIX}/sandbox/`, `${API_PREFIX}/public/`];
   app.addHook("onRequest", async (req, reply) => {
     if (req.method === "OPTIONS") return;
     const path = req.url.split("?")[0]!;
-    if (PUBLIC.has(path) && (path === "/health" || req.method === "POST")) return;
+    // No dot segments or encoded dots: the public prefix must be the real path, not a way around auth.
+    if (PUBLIC_PREFIXES.some((p) => path.startsWith(p)) && !/\/\.|%2e|%2f|%5c|\\/i.test(path)) return;
+    if ((req.method === "GET" && PUBLIC_GET.has(path)) || (req.method === "POST" && PUBLIC_POST.has(path))) return;
+    if (localOpen && localRequestAllowed(req, webOrigin)) return;
     if (walletAuth.session(bearerToken(req.headers.authorization))) return;
     if (!passwordMatches(req.headers[ADMIN_HEADER], opts.adminPassword)) {
       return reply.code(401).send({ error: { code: "unauthorized", message: `sign in with an owner wallet, or send the ${ADMIN_HEADER} header` } });
@@ -95,12 +116,16 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   };
   await app.register(
     async (api) => {
-      await api.register(authRoutes(deps, walletAuth));
+      await api.register(authRoutes(deps, walletAuth, localOpen));
       await api.register(recipientRoutes(deps));
       await api.register(obligationRoutes(deps));
       await api.register(auditRoutes(deps));
       await api.register(settingsRoutes(deps));
       await api.register(engineRoutes(deps));
+      if (opts.sandbox) await api.register(sandboxRoutes(opts.sandbox));
+      // Sandbox off: say so (200) instead of a 404, so the wizard can explain it.
+      else api.get("/sandbox/config", async () => ({ enabled: false }));
+      if (opts.publicInfo) await api.register(publicRoutes(deps, opts.publicInfo));
     },
     { prefix: API_PREFIX },
   );

@@ -6,6 +6,7 @@ export * from "./tokens.mainnet.js";
 export * from "./tag.js";
 export * from "./celoscan.js";
 export * from "./session.js";
+export * from "./direct.js";
 
 // SDK helpers the owner scripts and server need, re-exported so packages/chain stays the single
 // entry point to the Altana SDK. createClient is deliberately NOT re-exported.

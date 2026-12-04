@@ -83,6 +83,7 @@ export const engineRoutes =
           const fromAudit = await spentTodayFromAudit(prisma, t);
           session = {
             address: s.address,
+            mode: s.mode ?? "session",
             expiresAt: s.expiresAt.toISOString(),
             expired: s.expired,
             revoked: s.revoked ?? null,

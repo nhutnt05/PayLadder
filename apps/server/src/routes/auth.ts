@@ -1,4 +1,5 @@
 // Owner wallet sign-in for the web console (see walletAuth.ts):
+//   GET  /auth/mode                           -> { localOpen, wallet }  (public: how the console gets in)
 //   POST /auth/challenge { address }          -> { nonce, message, expiresAt }   (public)
 //   POST /auth/verify    { nonce, signature } -> { token, address, expiresAt }   (public)
 //   GET  /auth/me                             -> { address, expiresAt } | { address: null } for the password header
@@ -22,8 +23,10 @@ const STATUS: Record<WalletAuthError["code"], number> = {
 const toHttp = (e: unknown) => (e instanceof WalletAuthError ? new HttpError(STATUS[e.code], e.code, e.message) : e);
 
 export const authRoutes =
-  ({ prisma }: AppDeps, auth: WalletAuth): FastifyPluginAsync =>
+  ({ prisma }: AppDeps, auth: WalletAuth, localOpen = false): FastifyPluginAsync =>
   async (app) => {
+    app.get("/auth/mode", async () => ({ localOpen, wallet: auth.enabled }));
+
     app.post("/auth/challenge", async (req) => {
       const { address } = z.object({ address: z.string().min(1).max(64) }).parse(req.body);
       try {

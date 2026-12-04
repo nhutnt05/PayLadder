@@ -1,0 +1,26 @@
+{
+  "name": "@payladder/sandbox",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Public sandbox on Celo Sepolia: mock contracts (testnet only), MockFxProvider, session permissions, payout and attack call builders.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "scripts": {
+    "compile": "node scripts/compile.mjs",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@payladder/core": "workspace:*",
+    "viem": "^2.58.8"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "solc": "0.8.28",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -33,6 +33,11 @@ export interface SessionStatus {
   revoked: boolean | undefined;
   /** Names of the fields above that are unknown, so a UI can say so instead of showing 0. */
   unknown: string[];
+  /**
+   * "session" (default): an Altana session key, limits enforced onchain.
+   * "direct": the wallet's own key sends plain tagged transactions; limits enforced off-chain before signing.
+   */
+  mode?: "session" | "direct";
 }
 
 export interface ExecuteOutcome {

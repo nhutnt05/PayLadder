@@ -118,3 +118,19 @@ Copy into DAY-4.md: second grant link, the resume tx link and its tag.
 | Payout stays `EXECUTING` | Do not click again. Reconcile settles it on the next tick from the chain (no resend). |
 | An attack is **not** rejected (BREACH) | Stop. Revoke immediately (scene 4). Record what happened; it goes in the evidence as it is. |
 | Revoke `FAILED` | Show the legs it printed; retry the same command. A revoked key cannot be revived, so retrying is safe. |
+
+## Appendix: the public sandbox (`/try`), Celo Sepolia · ~2 min, can be recorded on its own
+
+Testnet only. Say on camera: "This is the public test sandbox. Test tokens, no real money."
+
+| Time | Screen | Say |
+|---|---|---|
+| 0:00 | `/judges` | "One page for judges: the agent wallet, the attribution code, the tagged-transaction count and the ERC-8004 status, all read live." |
+| 0:15 | `/try`, Create wallet (passkey prompt) | "Any visitor gets an Altana smart wallet from a passkey. No seed phrase, no extension." |
+| 0:30 | Get free test funds | "The faucet sends test S-CELO, tUSDT and tNGN, with limits per wallet and per day." |
+| 0:45 | Sign and grant | "The visitor grants the agent a session: 10 tUSDT and 10,000 tNGN a day, three allowed calls, 24 hours." |
+| 1:00 | Invoice → quote → Approve and pay | "The agent quotes at the live Textile reference rate, then swaps and pays in tagged transactions. Here is the receipt." |
+| 1:20 | Hack the agent: three buttons | "Overspend, steal the tUSDT, call a forbidden function: the chain refuses each one." Read out what the page shows; never claim a result it does not show. |
+| 1:45 | Sign and revoke, then retry | "One signature revokes the session. The agent's next attempt is blocked." |
+
+If a hack attempt shows **WENT THROUGH**, stop recording and investigate: do not edit it out and do not record over it without fixing the cause.

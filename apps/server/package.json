@@ -35,6 +35,8 @@
     "@payladder/altana": "workspace:*",
     "@payladder/chain": "workspace:*",
     "@payladder/core": "workspace:*",
+    "@payladder/erc8004": "workspace:*",
+    "@payladder/sandbox": "workspace:*",
     "@payladder/textile": "workspace:*",
     "@prisma/client": "6.19.3",
     "fastify": "^5.12.8",

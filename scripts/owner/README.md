@@ -91,6 +91,11 @@ pnpm tsx scripts/owner/register-agent.ts --network mainnet             # DRY_RUN
 # then commit and push docs/agent-card.json again (it now carries the agentId)
 ```
 
+- **`--direct` (no KeyStore fee).** Add `--direct` to both commands. The admin key then sends `register(agentURI)` itself as a
+  plain transaction tagged `payladder,<ATTRIBUTION_CODE>`, paying only gas (dry run 4 Dec: 204,753 gas, max 0.049 CELO).
+  msg.sender is still the wallet (the wallet *is* the admin key's EOA under EIP-7702), so the wallet owns the identity.
+  The script refuses if the key's address is not `ALTANA_WALLET_ADDRESS`. Without `--direct`, the first admin action
+  through Altana also pays the KeyStore registration (≈ 9.78 CELO, Q-ALT-12).
 - The agentURI is `https://raw.githubusercontent.com/nhutnt05/PayLadder/main/docs/agent-card.json` (`--uri github`,
   default). The real run refuses to send until that URL serves the card.
 - One transaction: `register(agentURI, [])` to the registry `0x8004A169…a432` through `client.execute`, so it

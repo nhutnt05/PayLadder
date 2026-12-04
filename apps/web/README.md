@@ -2,7 +2,12 @@
 
 Owner console (Next.js 14 app router + Tailwind). It talks only to `apps/server` (`/api/v1`).
 
-**Sign-in: owner wallet (SIWE, EIP-4361).** "Connect wallet & sign in" asks the browser wallet
+**On this computer: no sign-in.** The console first asks `GET /auth/mode`. When the API listens on loopback
+(the default) it answers `localOpen: true`, the console opens straight away, marks every request
+`x-payladder-local: 1` and shows a "This computer" chip in the nav. The server also checks the Origin, the Host
+and the peer address. `REQUIRE_SIGN_IN=true` in `.env` turns this off.
+
+**Otherwise: owner wallet (SIWE, EIP-4361).** "Connect wallet & sign in" asks the browser wallet
 (EIP-1193: MetaMask, Rabby…) for its account, gets a one-time message from `POST /auth/challenge`, signs it
 with `personal_sign` and sends the signature to `POST /auth/verify`. It is a message, not a transaction: no
 gas, no funds move. The server accepts only addresses in `OWNER_ADDRESSES` (.env), checks the signature by
@@ -25,7 +30,7 @@ Light and dark follow the OS setting.
 ## Run
 
 ```
-pnpm --filter @payladder/server dev        # API on 127.0.0.1:8787 (WEB_ORIGIN must be http://localhost:3000; OWNER_ADDRESSES set)
+pnpm --filter @payladder/server dev        # API on 127.0.0.1:8787 (WEB_ORIGIN must be http://localhost:3000; no sign-in needed on loopback)
 pnpm --filter @payladder/web dev           # http://localhost:3000
 ```
 

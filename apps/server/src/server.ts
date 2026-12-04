@@ -6,6 +6,7 @@ import { buildApp } from "./app.js";
 import { createPrisma } from "./db.js";
 import { loadServerEnv } from "./env.js";
 import { engineHandleFromEnv } from "./engine/wire.js";
+import { sandboxFromEnv } from "./sandbox/wire.js";
 
 // Repo-root .env, from src/ and dist/ alike.
 const rootEnv = fileURLToPath(new URL("../../../.env", import.meta.url));
@@ -23,17 +24,27 @@ const engine = engineHandleFromEnv({
   log: (m) => app?.log.info(m),
 });
 
+// Public sandbox (Celo Sepolia) and judges/Proof pages: each behind its own flag, each fails alone.
+const wiring = sandboxFromEnv(
+  process.env,
+  fileURLToPath(new URL("../../../", import.meta.url)),
+  fileURLToPath(new URL("../prisma/sandbox.db", import.meta.url)),
+);
+
 app = await buildApp({
   prisma,
   adminPassword: env.adminPassword,
   ownerAddresses: env.ownerAddresses,
+  localOpen: env.localOpen,
   extraSecrets: env.extraSecrets,
   webOrigin: env.webOrigin,
   engine,
+  ...(wiring.sandbox ? { sandbox: wiring.sandbox } : {}),
+  ...(wiring.publicInfo ? { publicInfo: wiring.publicInfo } : {}),
   logger: {
     level: "info",
     // Request logs carry headers only through these serializers: never the admin password.
-    redact: ["req.headers.x-admin-password", "req.headers.authorization"],
+    redact: ["req.headers.x-admin-password", "req.headers.authorization", "req.headers.x-sandbox-token"],
   },
 });
 const server = app;
@@ -42,6 +53,7 @@ const close = async () => {
   engine.scheduler?.stop();
   await server.close();
   await prisma.$disconnect();
+  wiring.sandbox?.store.close();
   process.exit(0);
 };
 process.once("SIGINT", close);
@@ -56,6 +68,8 @@ if (engine.scheduler) {
 } else {
   server.log.warn(`engine off: ${engine.disabledReason ?? "not configured"}`);
 }
+server.log.info(wiring.sandbox ? `sandbox: on (Celo Sepolia, faucet ${wiring.sandbox.faucet.enabled ? "on" : "off"})` : `sandbox: off (${wiring.sandboxOff})`);
+if (env.localOpen) server.log.info("console: opens without sign-in (API on this machine only; REQUIRE_SIGN_IN=true to change)");
 if (env.host !== "127.0.0.1" && env.host !== "localhost" && env.host !== "::1") {
   server.log.warn(`listening on ${env.host}: the API is reachable beyond this machine`);
 }

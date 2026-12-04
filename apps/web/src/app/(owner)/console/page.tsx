@@ -199,6 +199,7 @@ function SessionCard({ s, now }: { s: Status; now: number }) {
   const [open, setOpen] = useState(false);
   const pcts = (sess?.caps ?? []).map((c) => capPercent(c.spent, c.limit)).filter((p): p is number => p !== null);
   const top = pcts.length ? Math.max(...pcts) : null;
+  const direct = sess?.mode === "direct";
   return (
     <Kpi label="Agent permission" icon="shield">
       {!sess ? (
@@ -206,10 +207,20 @@ function SessionCard({ s, now }: { s: Status; now: number }) {
       ) : (
         <>
           <div className="mt-1 flex items-center gap-2">
-            <p className="text-lg font-semibold">{sess.expired ? "Expired" : sess.revoked ? "Revoked" : `${countdown(Date.parse(sess.expiresAt) - now).replace(/ \d+ s$/, "")} left`}</p>
+            <p className="text-lg font-semibold">
+              {direct ? "Direct mode" : sess.expired ? "Expired" : sess.revoked ? "Revoked" : `${countdown(Date.parse(sess.expiresAt) - now).replace(/ \d+ s$/, "")} left`}
+            </p>
           </div>
           <div className="mt-1 flex flex-wrap gap-1">
-            {sess.revoked ? <Badge tone="red">revoked</Badge> : sess.revoked === null ? <Badge tone="amber">revocation unknown</Badge> : <Badge tone="green" dot>active</Badge>}
+            {direct ? (
+              <Badge tone="amber">limits checked off-chain</Badge>
+            ) : sess.revoked ? (
+              <Badge tone="red">revoked</Badge>
+            ) : sess.revoked === null ? (
+              <Badge tone="amber">revocation unknown</Badge>
+            ) : (
+              <Badge tone="green" dot>active</Badge>
+            )}
             <Badge tone="gray">{sess.caps.length} spend caps</Badge>
           </div>
           <div className="mt-auto space-y-2 pt-2">
@@ -225,10 +236,18 @@ function SessionCard({ s, now }: { s: Status; now: number }) {
           </div>
           {open && (
             <Dialog title="What the agent may spend" onClose={() => setOpen(false)}>
-              <p className="muted">
-                The wallet enforces these limits onchain. The agent cannot exceed them, and they cannot be raised: a higher cap needs a new session. Expires{" "}
-                <When iso={sess.expiresAt} />.
-              </p>
+              {direct ? (
+                <p className="muted">
+                  Direct mode: there is no Altana session. The wallet&apos;s own key signs each transaction on this computer, and PayLadder checks these limits before signing: USD₮ may only be approved to the Textile
+                  reactor, only the reactor and local-token transfers are allowed, and USD₮ per day is capped. These checks are off-chain, so they protect against agent mistakes, not against a stolen key. The
+                  onchain session (caps, allowlist, revoke) is demonstrated in the public sandbox on Celo Sepolia.
+                </p>
+              ) : (
+                <p className="muted">
+                  The wallet enforces these limits onchain. The agent cannot exceed them, and they cannot be raised: a higher cap needs a new session. Expires{" "}
+                  <When iso={sess.expiresAt} />.
+                </p>
+              )}
               <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
                 {sess.caps.map((c, i) => {
                   const sym = c.symbol ?? shortAddress(c.token);
@@ -437,7 +456,7 @@ function GettingStarted(props: { recipients: number; obligations: Obligation[]; 
               <span className="font-medium">{st.title}</span>
             </div>
             <p className="muted mt-1.5 text-xs">{st.detail}</p>
-            {st === next && st.href !== "/" && (
+            {st === next && st.href !== "/console" && (
               <Link href={st.href} className="link mt-2 inline-flex items-center gap-1 text-xs font-medium">
                 Do this now <Icon name="arrow" className="h-3 w-3" />
               </Link>

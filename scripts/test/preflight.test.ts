@@ -107,6 +107,13 @@ describe("preflight", () => {
     expect(byName(facts({ session: { ...s, caps: [{ token: USDT, limit: 40_000_000n, period: "day" }] } }), "cNGN spend cap")!.verdict).toBe("fail");
   });
 
+  it("direct mode: only the USD₮ cap applies; local tokens pass without a session permission", () => {
+    const s = facts().session as Extract<PreflightFacts["session"], { ok: true }>;
+    const f = facts({ session: { ...s, mode: "direct", caps: [{ token: USDT, limit: 5_000_000n, period: "day" }] } });
+    expect(byName(f, "cNGN spend cap")!.verdict).toBe("pass");
+    expect(byName(f, "USD₮ cap remaining")).toBeDefined();
+  });
+
   it("rate: deviation beyond the limit fails; no ticker warns; a failed ticker fails", () => {
     const p = facts().preview as Extract<PreflightFacts["preview"], { ok: true }>;
     expect(byName(facts({ preview: { ...p, referenceWad: 1560n * WAD } }), "rate deviation")!.verdict).toBe("fail");

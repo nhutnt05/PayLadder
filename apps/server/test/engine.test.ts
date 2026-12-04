@@ -1,12 +1,13 @@
 // Payout engine integration tests (D2-B1): real Prisma/SQLite + routes, FakeFxProvider,
 // FakeSessionWallet (caps, allowlist, revoke enforced in memory) and a fake chain reader.
 import { FakeSessionWallet, SessionWalletError, type ExecuteOutcome, type SessionCall, type SessionWallet } from "@payladder/altana";
-import { TOKENS, type SafetyFlags } from "@payladder/chain";
+import { TOKENS, type DirectSender, type SafetyFlags } from "@payladder/chain";
 import { WAD } from "@payladder/core";
 import { FakeFxProvider, TextileApiError, TextileTimeoutError, type PreviewParams, type RequestParams } from "@payladder/textile";
 import { decodeFunctionData, erc20Abi, getAddress, type Address, type Hex } from "viem";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ChainReader, FoundTransfer, TransferQuery } from "../src/engine/chainReader.js";
+import { createDirectWallet } from "../src/engine/directWallet.js";
 import { DEFAULT_RETRY_MS, Executor, MAX_BACKOFF_MS } from "../src/engine/executor.js";
 import { Scheduler } from "../src/engine/scheduler.js";
 import { AUTH, createRecipient, makeApp, NOW, VALID_RECIPIENT, type TestCtx } from "./helpers.js";
@@ -809,5 +810,50 @@ describe("local dust audit (D3-B1)", () => {
     await ex.checkDust(["cNGN"]);
     const rows = await ctx.prisma.auditEvent.findMany({ where: { action: "LOCAL_DUST" }, orderBy: { id: "asc" } });
     expect(rows.map((r) => JSON.parse(r.data).balance)).toEqual(["5000000", "7000000"]);
+  });
+});
+
+describe("direct mode (WALLET_MODE=direct: plain tagged txs from the wallet's own key)", () => {
+  function directEngine() {
+    const sent: SessionCall[] = [];
+    let n = 0;
+    const sender: DirectSender = {
+      address: WALLET,
+      network: "mainnet",
+      codes: ["payladder", "celo_test"],
+      tagged: (c) => ({ to: c.to, data: c.data ?? "0x" }),
+      estimate: async () => ({ gas: 1n, maxFeePerGas: 1n, maxFeeWei: 1n }),
+      send: async (c) => {
+        sent.push(c);
+        n += 1;
+        return { txHash: `0x${n.toString(16).padStart(64, "0")}` as Hex, codes: ["payladder", "celo_test"], tagVerified: true, gasUsed: 1n, feeWei: 1n, latencyMs: 5 };
+      },
+    };
+    const w = createDirectWallet({ sender, policy: { usdt: USDT, reactor: REACTOR, localTokens: [CNGN], usdtDailyCap: 40_000_000n }, spentToday: async () => new Map() });
+    const ex = new Executor({ prisma: ctx.prisma, fx, wallet: w, chain, flags: () => flags, reactor: REACTOR, splitExecute: true, now: () => clock, sleep: async () => {} });
+    return { sent, sched: new Scheduler(ex, ctx.prisma, { now: () => clock }) };
+  }
+
+  it("pays through approve → swap (submitted to Textile) → transfer, each its own tx, and records PAID", async () => {
+    await setMode("AUTO");
+    const id = await newObligation();
+    const { sent, sched } = directEngine();
+    await sched.tick();
+    await sched.tick();
+    expect((await ob(id)).status).toBe("PAID");
+    expect(selectors(sent)).toEqual([expect.stringMatching(/^USDT\.approve\(\d+\)$/), "swap", `cNGN.transfer(${AMOUNT})`]);
+    expect(fxCalls("submit")[0]!.args[1]).toBe(`0x${"2".padStart(64, "0")}`);
+    expect(await auditData("PAID")).toMatchObject({ txHash: `0x${"3".padStart(64, "0")}`, swapTxHash: `0x${"2".padStart(64, "0")}`, tagVerified: true, split: true });
+  });
+
+  it("DRY_RUN in direct mode sends nothing", async () => {
+    await setMode("AUTO");
+    flags = { DRY_RUN: true, MAINNET_ARMED: false };
+    const id = await newObligation();
+    const { sent, sched } = directEngine();
+    await sched.tick();
+    await sched.tick();
+    expect((await ob(id)).status).toBe("SKIPPED_DRY_RUN");
+    expect(sent).toHaveLength(0);
   });
 });

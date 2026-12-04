@@ -10,33 +10,35 @@
 
 | Check | State |
 |---|---|
-| Build, typecheck, tests (`pnpm -r build && pnpm -r test`) | green: 644 tests (core 133, chain 79, altana 58, textile 47, erc8004 48, scripts 82, server 162, web 35) |
-| Web production build (`next build`) | green, 7 routes |
-| Wallet `0xaC9309a1C6C150D98111AfffF851D07AD650CB5E` on Celo mainnet (read-only) | **0.25 CELO, 0.1 USD₮**, no 7702 code yet |
-| Agent session (`.session/`) | **not granted** |
+| Build, typecheck, tests (`pnpm -r build && pnpm -r test`) | green, 4 Dec late: **719 tests** (core 133, chain 87, altana 58, textile 47, erc8004 48, sandbox 11, scripts 83, server 215, web 37). Server run with `vitest` directly while the dev server locks the Prisma DLL |
+| Web production build (`next build`) | green, 12 routes (owner console + public `/`, `/try`, `/judges`, `/proof`, `/receipt/[id]`) |
+| Wallet `0xaC9309a1C6C150D98111AfffF851D07AD650CB5E` on Celo mainnet (read-only) | **1.25 CELO, 0.1 USD₮** (4 Dec, 23:30 ICT), no 7702 code yet |
+| Mainnet signing path | **direct mode** (README "Direct mode"): the wallet's own key, plain tagged transactions, gas only. No Altana session on mainnet (≈ 20 CELO KeyStore fees not affordable, Q-INT-6) |
+| Direct-mode dry runs (mainnet, nothing sent) | ERC-8004 `register`: simulated OK, 204,753 gas, max 0.049 CELO. Payout: Textile firm RFQ minimum 1,449.048 cNGN; at 1,450 cNGN Textile needs **1.000382 USD₮** in the wallet (Q-TX-11) |
 | ERC-8004 registration | **not done** |
 | Tagged mainnet payouts | **none** |
-| Relay blocker Q-ALT-15 (`price unavailable for asset "eth"`) | **open**, see docs/evidence/altana-relay-price-unavailable-2026-12-04.md |
+| Public test sandbox `/try` (Celo Sepolia) | built and tested on a fake chain; checked in Chrome up to the faucet (passkey wallet created). **Mocks not deployed: faucet `0x2b82DC93C1a72162cdFdB5E84270bc088c2D7711` has 0 S-CELO** |
+| Relay blocker Q-ALT-15 (`price unavailable for asset "eth"`) | open, but **not on the direct-mode path** (no relay) |
 
-## 2. Go-live sequence (owner machine; every step that sends needs the owner's explicit yes)
+## 2. Go-live sequence, direct mode (owner machine; every step that sends needs the owner's explicit yes)
 
-Funding first. The first grant registers two keys in the KeyStore at ≈ 9.78 CELO each (Q-ALT-12), so the
-wallet needs **≈ 20 CELO** plus the USD₮ to pay out (relay fees come out of the same USD₮).
+Budget: **≈ 1.05 USD₮ + < 0.2 CELO** (gas). The wallet already holds enough CELO; it needs about **1 more USD₮**.
+`.env` on the owner machine: `WALLET_MODE=direct` (and optionally `DIRECT_USDT_DAILY_CAP`). Arming = `DRY_RUN=false`
+and `MAINNET_ARMED=true` in `.env.owner` (step 3) and in `.env` (step 6), only for the duration of the send.
 
 | # | Step | Command | Sends? |
 |---|---|---|---|
-| 1 | Fund the wallet: ≈ 20 CELO + ≥ 5 USD₮ | owner, from their own exchange/wallet | owner's own transfer |
-| 2 | Swap selector from a firm quote (needs USD₮ in the wallet, Q-TX-8) | `pnpm tsx scripts/quote-probe.ts --firm` | no (firm quote cancelled at once) |
-| 3 | Price the grant | `pnpm tsx scripts/owner/grant-session.ts --network mainnet --local cNGN --local-cap <cap> --swap-selector 0x<8 hex> --dry-run` | no |
-| 4 | Grant the session (arm `.env.owner`) | same command without `--dry-run` | **yes** |
-| 5 | Register ERC-8004 identity (tagged) | `pnpm tsx scripts/owner/register-agent.ts --network mainnet --dry-run`, then without `--dry-run` | **yes** |
-| 6 | Owner wallet sign-in for the console | add `OWNER_ADDRESSES=<owner address>` to `.env`, restart the server | no |
-| 7 | First payout to an independent named recipient | web console: obligation → approve; `pnpm tsx scripts/preflight.ts <id>` first | **yes** |
-| 8 | Attack demo + one-tx revoke | `docs/DEMO_SCRIPT.md` scenes 3–5 | **yes** |
-| 9 | Evidence | `pnpm tsx scripts/gen-evidence.ts --verify-pages` → `docs/EVIDENCE.md`, `docs/verify/` | no |
+| 1 | Top up the wallet to ≥ 1.1 USD₮ | owner, from their own wallet or exchange | owner's own transfer |
+| 2 | ERC-8004 dry run | `pnpm tsx scripts/owner/register-agent.ts --network mainnet --direct --dry-run` | no |
+| 3 | Register ERC-8004 from the wallet (tagged `payladder,celo_…`) | same without `--dry-run`, `.env.owner` armed | **yes**, ≈ 0.01–0.05 CELO |
+| 4 | Check the tag on the entry page ("Check on Celo") with the step-3 hash (Q-INT-7) | loops.house entry | no |
+| 5 | Independent named recipient: their own cNGN-capable wallet, consent recorded | docs/RECIPIENT_ONBOARDING.md, console → Recipients | no |
+| 6 | First payout ≥ 1,450 cNGN: obligation → approve (max ≈ 1.05 USD₮) → `pnpm tsx scripts/preflight.ts <id>` → arm `.env` → engine runs | console + `pnpm --filter @payladder/server engine:once` | **yes**: approve, swap, transfer (3 tagged txs) |
+| 7 | Disarm (`DRY_RUN=true`, `MAINNET_ARMED=false`) | `.env`, `.env.owner` | no |
+| 8 | Evidence | `pnpm tsx scripts/gen-evidence.ts --verify-pages` → `docs/EVIDENCE.md`, `docs/verify/` | no |
 
-If step 3 or 4 still fails with Q-ALT-15, the mainnet flow cannot run: report it in Altana's Telegram
-(SDK - Bug Report, with the error), and submit with the honest status in §1.
+Not on mainnet in this plan: the Altana session grant, the attack demo and the one-transaction revoke. They
+run on Celo Sepolia in the public sandbox (`/try`, deploy steps in packages/sandbox/README.md).
 
 ## 3. Form fields
 
@@ -45,12 +47,12 @@ If step 3 or 4 still fails with Q-ALT-15, the mainnet flow cannot run: report it
 | Name | PayLadder |
 | Tagline | An agent that pays overseas freelancers in their local stablecoin, on time, inside limits the owner sets onchain. |
 | Repository | https://github.com/nhutnt05/PayLadder |
-| Tracks / bounties | Stablecoin Corridors (Textile FX) · Altana Smart Agentic Wallets |
+| Tracks / bounties | **Stablecoin Corridors (Textile FX)**: requirements reachable with direct mode. **Altana Smart Agentic Wallets**: team decides; its mainnet session requirement is not met (Sepolia only, Q-INT-6) |
 | Agent wallet (`agent-wallet`, required) | `0xaC9309a1C6C150D98111AfffF851D07AD650CB5E` (Altana smart wallet the agent acts from) |
 | Payout wallet on Celo (required) | **team to choose** (where prize money should go) |
-| ERC-8004 agent ID (required) | **PENDING** step 5 (agentId from the `Registered` event) |
+| ERC-8004 agent ID (required) | **PENDING** step 3 (agentId from the `Registered` event) |
 | Attribution tag (required) | the `celo_…` code Loops issued (value of `ATTRIBUTION_CODE` in `.env`) |
-| Named user (required) | **PENDING** step 7: the recipient's name or handle, only with their consent (docs/RECIPIENT_ONBOARDING.md) |
+| Named user (required) | **PENDING** step 6: the recipient's name or handle, only with their consent (docs/RECIPIENT_ONBOARDING.md) |
 | Team contacts (required) | **team to fill** |
 | Founder / project handles on X (required) | **team to fill** |
 | Follow @Celo and @CeloDevs (required) | **team to confirm** |
@@ -64,9 +66,11 @@ If step 3 or 4 still fails with Q-ALT-15, the mainnet flow cannot run: report it
 **What it does.** PayLadder is an AI agent that pays a small team's overseas freelancers in their own local
 stablecoin (cNGN, IDRX, wARS, wBRL, wMXN, wCOP) on Celo. The owner records who is owed what and when; shortly
 before each due date the agent buys exactly that amount on **Textile FX** (RFQ v2, USD₮ → local) and pays the
-recipient **in the same transaction**, from the owner's **Altana smart wallet**, through a session key whose
-per-token daily caps, contract-and-method allowlist and expiry are enforced onchain. The owner can revoke it in
-one transaction.
+recipient from the owner's **Altana smart wallet**. With an Altana session key the conversion and payout are one
+atomic batch, and the per-token daily caps, contract-and-method allowlist and expiry are enforced onchain (shown
+on Celo Sepolia). On mainnet the agent runs in **direct mode**: the same wallet's own key sends the approve, the
+swap and the transfer as separate tagged transactions, after off-chain limit checks, because the session's
+KeyStore fees (≈ 20 CELO) were out of the team's budget.
 
 **For whom, and why it beats today.** Studios and agencies paying freelancers in Nigeria, Indonesia and Latin
 America today convert by hand, late, and track due dates in a spreadsheet; sending $200 costs 6.49% on average
@@ -75,10 +79,15 @@ handing it a key that can drain the treasury. PayLadder pays just in time, at a 
 and a compromised agent can spend at most the remaining daily cap through allowlisted calls.
 
 **How it is built.** TypeScript monorepo: Fastify + Prisma API with a scheduler and executor, Next.js owner
-console (sign-in with the owner wallet, SIWE), Textile RFQ v2 client, Altana SDK session wallet, ERC-8004
+console (opens without sign-in on the owner's machine; wallet sign-in, SIWE, otherwise), Textile RFQ v2 client, Altana SDK session wallet, ERC-8004
 identity, ERC-8021 attribution on every transaction (checked after each send; an untagged transaction pauses
 auto mode). Bigint base units for all money; dry run by default; append-only audit log; per-payout public
-verification pages re-checked onchain. 644 automated tests.
+verification pages re-checked onchain. 719 automated tests.
+
+**Try it yourself.** A public sandbox on Celo Sepolia (`/try`, Vietnamese and English) lets anyone run the
+same agent with their own passkey wallet and test tokens: get test funds, grant a capped session, pay a test
+invoice through a simulated swap, try to make the agent overspend or steal (the chain refuses), then revoke in
+one signature. Everything there is labelled TEST; `/judges` summarises the project on one page.
 
 **Status (be exact on the day).** Fill from §1: what ran on mainnet, with Celoscan links from
 `docs/EVIDENCE.md`. If the mainnet flow is still blocked, say so and link the blocker evidence.

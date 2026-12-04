@@ -1,5 +1,7 @@
 "use client";
-// Owner sign-in with a browser wallet (Sign-In with Ethereum, EIP-4361). The server writes the message;
+// How the console gets in. GET /auth/mode first: when the API runs on this machine only (loopback), the
+// console opens with no sign-in and marks requests "x-payladder-local: 1" (the server also checks origin,
+// Host and peer). Otherwise: owner sign-in with a browser wallet (Sign-In with Ethereum, EIP-4361). The server writes the message;
 // the wallet signs it with personal_sign: no transaction, no gas, and the key never leaves the wallet.
 // Only addresses in the server's OWNER_ADDRESSES can sign in. The session token lives in sessionStorage,
 // so a reload keeps you signed in and closing the tab signs you out.
@@ -9,8 +11,8 @@ import { apiFetch, ApiError, API_BASE } from "@/lib/api";
 import { Icon, Logo } from "./icons";
 
 interface AuthCtx {
-  /** The signed-in owner wallet. */
-  address: string;
+  /** The signed-in owner wallet, or null in local console mode (no sign-in). */
+  address: string | null;
   call: <T>(path: string, init?: { method?: string; body?: unknown }) => Promise<T>;
   signOut: () => void;
 }
@@ -43,7 +45,7 @@ function walletError(e: unknown): string {
   return err?.message ?? String(e);
 }
 
-type Session = { token: string; address: string };
+type Session = { token: string; address: string } | { local: true };
 
 export function AuthGate({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -52,16 +54,25 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [step, setStep] = useState<null | "connect" | "sign" | "verify">(null);
   const [hasWallet, setHasWallet] = useState(true);
 
-  // Resume a session from this tab after a reload, if the server still knows it.
+  const [unreachable, setUnreachable] = useState<string | null>(null);
+
+  // Local console mode needs no sign-in; otherwise resume a wallet session from this tab after a reload.
   useEffect(() => {
     setHasWallet(Boolean(provider()));
-    const raw = sessionStorage.getItem(STORE);
-    if (!raw) return setChecking(false);
-    const s = JSON.parse(raw) as Session;
-    apiFetch<{ address: string | null }>(s.token, "/auth/me")
-      .then((me) => (me.address ? setSession({ token: s.token, address: me.address }) : sessionStorage.removeItem(STORE)))
-      .catch(() => sessionStorage.removeItem(STORE))
-      .finally(() => setChecking(false));
+    (async () => {
+      try {
+        const mode = await apiFetch<{ localOpen: boolean; wallet: boolean }>(null, "/auth/mode");
+        if (mode.localOpen) return setSession({ local: true });
+      } catch (e) {
+        if (e instanceof ApiError && e.code === "unreachable") return setUnreachable(e.message);
+      }
+      const raw = sessionStorage.getItem(STORE);
+      if (!raw) return;
+      const s = JSON.parse(raw) as { token: string; address: string };
+      const me = await apiFetch<{ address: string | null }>({ token: s.token }, "/auth/me").catch(() => null);
+      if (me?.address) setSession({ token: s.token, address: me.address });
+      else sessionStorage.removeItem(STORE);
+    })().finally(() => setChecking(false));
   }, []);
 
   const drop = useCallback(() => {
@@ -70,7 +81,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(() => {
-    if (session) void apiFetch(session.token, "/auth/logout", { method: "POST" }).catch(() => {});
+    if (session && "token" in session) void apiFetch({ token: session.token }, "/auth/logout", { method: "POST" }).catch(() => {});
     drop();
   }, [session, drop]);
 
@@ -78,9 +89,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
     async <T,>(path: string, init?: { method?: string; body?: unknown }) => {
       if (session === null) throw new ApiError(401, "unauthorized", "signed out");
       try {
-        return await apiFetch<T>(session.token, path, init);
+        return await apiFetch<T>("local" in session ? "local" : { token: session.token }, path, init);
       } catch (e) {
-        if (e instanceof ApiError && e.status === 401) drop();
+        if (e instanceof ApiError && e.status === 401 && !("local" in session)) drop();
         throw e;
       }
     },
@@ -100,7 +111,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       setStep("sign");
       const signature = (await eth.request({ method: "personal_sign", params: [toHex(ch.message), address] })) as string;
       setStep("verify");
-      const s = await apiFetch<Session>(null, "/auth/verify", { method: "POST", body: { nonce: ch.nonce, signature } });
+      const s = await apiFetch<{ token: string; address: string }>(null, "/auth/verify", { method: "POST", body: { nonce: ch.nonce, signature } });
       sessionStorage.setItem(STORE, JSON.stringify({ token: s.token, address: s.address }));
       setSession({ token: s.token, address: s.address });
     } catch (e) {
@@ -111,6 +122,24 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
 
   if (checking) return null;
+  if (unreachable && session === null) {
+    return (
+      <div className="mx-auto mt-20 max-w-md px-4">
+        <div className="card space-y-3 p-6">
+          <div className="flex items-center gap-3">
+            <Logo className="h-10 w-10" />
+            <h1 className="text-lg font-semibold tracking-tight">PayLadder</h1>
+          </div>
+          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+            {unreachable}
+          </p>
+          <button className="btn w-full" onClick={() => window.location.reload()}>
+            <Icon name="refresh" className="h-4 w-4" /> Try again
+          </button>
+        </div>
+      </div>
+    );
+  }
   if (session === null) {
     const label = step === "connect" ? "Connecting wallet…" : step === "sign" ? "Sign the message in your wallet…" : step === "verify" ? "Checking signature…" : "Connect wallet & sign in";
     return (
@@ -159,5 +188,5 @@ export function AuthGate({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  return <Ctx.Provider value={{ address: session.address, call, signOut }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ address: "local" in session ? null : session.address, call, signOut }}>{children}</Ctx.Provider>;
 }

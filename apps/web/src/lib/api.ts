@@ -1,5 +1,6 @@
-// The only thing the web app talks to: apps/server /api/v1. The console signs in with the owner's wallet
-// (SIWE, see components/auth.tsx) and sends the resulting session token as "Authorization: Bearer".
+// The only thing the web app talks to: apps/server /api/v1. On this machine (server on loopback) the console
+// needs no sign-in and marks its requests with "x-payladder-local: 1"; otherwise it signs in with the owner's
+// wallet (SIWE, see components/auth.tsx) and sends the session token as "Authorization: Bearer".
 
 export const API_BASE = (process.env["NEXT_PUBLIC_API_URL"] ?? "http://127.0.0.1:8787").replace(/\/$/, "");
 
@@ -14,10 +15,13 @@ export class ApiError extends Error {
   }
 }
 
-/** `token` = the wallet session token, or null for the two public sign-in calls. */
-export async function apiFetch<T>(token: string | null, path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+/** How a request proves it may act: a wallet session token, the local console marker, or nothing (public calls). */
+export type Credential = { token: string } | "local" | null;
+
+export async function apiFetch<T>(cred: Credential, path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const headers: Record<string, string> = {};
-  if (token) headers["authorization"] = `Bearer ${token}`;
+  if (cred === "local") headers["x-payladder-local"] = "1";
+  else if (cred) headers["authorization"] = `Bearer ${cred.token}`;
   if (init.body !== undefined) headers["content-type"] = "application/json";
   let res: Response;
   try {
@@ -51,6 +55,8 @@ export interface Status {
   runway: { days: string | null; outflow30dUsdt: string; basis: string };
   session: {
     address: string;
+    /** "direct": no Altana session; the wallet's own key signs and limits are checked off-chain. */
+    mode?: "session" | "direct";
     expiresAt: string;
     expired: boolean;
     revoked: boolean | null;

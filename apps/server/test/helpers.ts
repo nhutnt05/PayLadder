@@ -10,6 +10,8 @@ import { PrismaClient } from "@prisma/client";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app.js";
 import type { EngineHandle } from "../src/engine/handle.js";
+import type { PublicInfo } from "../src/routes/public.js";
+import type { SandboxDeps } from "../src/sandbox/routes.js";
 
 export const ADMIN_PASSWORD = "test-admin-password-123";
 export const TEXTILE_KEY = "tx_live_secret_key_for_tests";
@@ -25,7 +27,14 @@ export interface TestCtx {
 }
 
 export async function makeApp(
-  opts: { engine?: (prisma: PrismaClient) => EngineHandle; now?: () => Date; ownerAddresses?: string[] } = {},
+  opts: {
+    engine?: (prisma: PrismaClient) => EngineHandle;
+    now?: () => Date;
+    ownerAddresses?: string[];
+    localOpen?: boolean;
+    sandbox?: SandboxDeps;
+    publicInfo?: PublicInfo;
+  } = {},
 ): Promise<TestCtx> {
   const file = join(tmpdir(), `payladder-test-${randomUUID()}.db`);
   const db = new DatabaseSync(file);
@@ -40,8 +49,11 @@ export async function makeApp(
     adminPassword: ADMIN_PASSWORD,
     extraSecrets: [TEXTILE_KEY],
     ...(opts.ownerAddresses ? { ownerAddresses: opts.ownerAddresses } : {}),
+    ...(opts.localOpen ? { localOpen: true } : {}),
     now: opts.now ?? (() => NOW),
     ...(opts.engine ? { engine: opts.engine(prisma) } : {}),
+    ...(opts.sandbox ? { sandbox: opts.sandbox } : {}),
+    ...(opts.publicInfo ? { publicInfo: opts.publicInfo } : {}),
   });
   return {
     app,

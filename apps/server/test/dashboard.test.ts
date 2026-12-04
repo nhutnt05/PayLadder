@@ -173,4 +173,22 @@ describe("alerts for the owner (D4-C1)", () => {
     expect(alerts.map((a: any) => a.action)).toEqual(["MODE_FORCED_APPROVE", "SESSION_LIMIT"]);
     expect(alerts[1]).toMatchObject({ refId: "3", data: { error: "cap", password: "[REDACTED]" } });
   });
+
+  it("held / short-of-USD₮ alerts disappear once the obligation leaves APPROVED (D5-B1)", async () => {
+    ctx = await makeApp({ engine: fake(true) });
+    const r = await createRecipient(ctx.app);
+    const mk = (status: string) =>
+      ctx!.prisma.obligation.create({
+        data: { recipientId: r.id, token: "cNGN", amountLocal: "25000", dueAt: NOW, kind: "INVOICE", maxUsdt: "20000000", status },
+      });
+    const waiting = await mk("APPROVED");
+    const rejected = await mk("CANCELLED");
+    const paid = await mk("PAID");
+    for (const [action, o] of [["AUTO_APPROVAL_HELD", waiting], ["AUTO_APPROVAL_HELD", rejected], ["FIRM_INSUFFICIENT_FUNDS", paid], ["FIRM_INSUFFICIENT_FUNDS", waiting]] as const) {
+      await ctx.prisma.auditEvent.create({ data: { actor: "agent", action, refType: "Obligation", refId: String(o.id), data: "{}", ts: NOW } });
+    }
+    await ctx.prisma.auditEvent.create({ data: { actor: "agent", action: "SESSION_LIMIT", refType: "Obligation", refId: String(paid.id), data: "{}", ts: NOW } });
+    const alerts = (await call("GET", "/status")).body.alerts.map((a: any) => `${a.action}#${a.refId}`);
+    expect(alerts).toEqual([`SESSION_LIMIT#${paid.id}`, `FIRM_INSUFFICIENT_FUNDS#${waiting.id}`, `AUTO_APPROVAL_HELD#${waiting.id}`]);
+  });
 });

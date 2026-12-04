@@ -102,6 +102,14 @@ describe("dashboard attention (D4-C1)", () => {
     expect(out[2]!.title).toBe("1 payout approved by AUTO, now on hold");
   });
 
+  it("wallet short of USD₮ (Q-TX-8, D5-B1): amounts formatted, next step is a top-up", () => {
+    const [a] = attention(status({ alerts: [ev("FIRM_INSUFFICIENT_FUNDS", "2026-12-05T08:00:00Z", { data: { required: "1380138", available: "100000" } })] }), NOW);
+    expect(a).toMatchObject({ key: "funds", tone: "amber" });
+    expect(a!.detail).toMatch(/Obligation #7/);
+    expect(a!.detail).toMatch(/1\.380138 USD₮; the wallet holds 0\.1\./);
+    expect(a!.next).toMatch(/Send USD₮ to the agent wallet/);
+  });
+
   it("held approvals are not shown once AUTO is back on", () => {
     expect(keys(status({ mode: "AUTO", alerts: [ev("AUTO_APPROVAL_HELD", "2026-12-05T08:00:00Z")] }))).toEqual([]);
   });

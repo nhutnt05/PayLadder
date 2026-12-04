@@ -679,6 +679,50 @@ describe("Textile back-off (D3-B1)", () => {
   });
 });
 
+describe("bugs from Days 3–4 (D5-B1)", () => {
+  const underfunded = () =>
+    new TextileApiError(400, "invalid_request", "insufficient funds", "req_test", { reason: "insufficient_funds", sellToken: USDT, required: "1380138", available: "100000" }, undefined);
+
+  it("firm request insufficient_funds (Q-TX-8): one FIRM_INSUFFICIENT_FUNDS alert, no FIRM_REQUEST_FAILED spam, slow re-check, pays once funded", async () => {
+    await setMode("AUTO");
+    const id = await newObligation();
+    const { ex, sched } = engine();
+    await sched.tick(); // preview → APPROVED
+    fx.requestErrors.push(underfunded(), underfunded());
+    await sched.tick();
+    expect((await ob(id)).status).toBe("APPROVED");
+    expect(await auditData("FIRM_INSUFFICIENT_FUNDS")).toMatchObject({ reason: "insufficient_funds", required: "1380138", available: "100000", retryInMs: MAX_BACKOFF_MS });
+    clock = new Date(clock.getTime() + DEFAULT_RETRY_MS + 1);
+    expect(ex.isDeferred(id)).toBe(true); // not the 60 s quote-failure retry
+    clock = new Date(clock.getTime() + MAX_BACKOFF_MS);
+    await sched.tick(); // still short: re-checked, not audited again
+    expect((await ob(id)).status).toBe("APPROVED");
+    clock = new Date(clock.getTime() + MAX_BACKOFF_MS + 1);
+    await sched.tick(); // topped up
+    expect((await ob(id)).status).toBe("PAID");
+    const a = await actions(id);
+    expect(a.filter((x) => x === "FIRM_INSUFFICIENT_FUNDS")).toHaveLength(1);
+    expect(a).not.toContain("FIRM_REQUEST_FAILED");
+    expect(wallet.inner.executed).toHaveLength(1);
+  });
+
+  it("a different Textile failure in the middle of a shortfall does not raise a second alert", async () => {
+    await setMode("AUTO");
+    const id = await newObligation();
+    const { sched } = engine();
+    await sched.tick();
+    fx.requestErrors.push(underfunded());
+    await sched.tick();
+    clock = new Date(clock.getTime() + MAX_BACKOFF_MS + 1);
+    fx.requestErrors.push(new TextileApiError(503, "unavailable", "scripted", "req_test", undefined, undefined));
+    await sched.tick(); // a different failure does not clear the streak
+    clock = new Date(clock.getTime() + MAX_BACKOFF_MS + 1);
+    fx.requestErrors.push(underfunded());
+    await sched.tick();
+    expect((await actions(id)).filter((x) => x === "FIRM_INSUFFICIENT_FUNDS")).toHaveLength(1);
+  });
+});
+
 describe("relay timeout and quote expiry during execute (D3-B1)", () => {
   it("relay_unreachable is a timeout, not a refusal: stays EXECUTING, quote not released, no resend before reconcile", async () => {
     await setMode("AUTO");

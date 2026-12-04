@@ -121,6 +121,8 @@ export class Executor {
   readonly #notBefore = new Map<number, number>();
   /** obligationId -> consecutive transient Textile failures (for the doubling back-off). In memory. */
   readonly #textileFailures = new Map<number, number>();
+  /** Obligations whose last firm request failed for lack of USD₮ (audited once per streak). In memory. */
+  readonly #underfunded = new Set<number>();
 
   constructor(deps: EngineDeps) {
     this.#d = deps;
@@ -325,10 +327,10 @@ export class Executor {
     const wallet = getAddress(this.#d.wallet.address);
     const recipient = getAddress(o.recipient.address);
 
-    const unlock = async (action: string, data: unknown, retryMs: number | undefined) => {
+    const unlock = async (action: string | null, data: unknown, retryMs: number | undefined) => {
       await prisma.$transaction(async (tx) => {
         await this.#move(tx, id, "EXECUTING", "APPROVED", { lockedAt: null });
-        await this.#audit(tx, action, id, data);
+        if (action) await this.#audit(tx, action, id, data);
       });
       this.#defer(id, retryMs);
       return "back_to_approved" as const;
@@ -339,11 +341,26 @@ export class Executor {
     try {
       res = await this.#d.fx.request({ sellToken: t.sell, buyToken: t.buy, buyAmount: amountLocal, taker: wallet });
     } catch (e) {
+      // Q-TX-8: /rfq/request refuses with 400 invalid_request, details.reason "insufficient_funds" when the
+      // wallet holds less USD₮ than takerPays. A funding problem, not a quote failure: tell the owner once
+      // (dashboard alert), then re-check slowly until the wallet is topped up or the window closes.
+      if (e instanceof TextileApiError && e.reason === "insufficient_funds") {
+        const first = !this.#underfunded.has(id);
+        this.#underfunded.add(id);
+        const d = e.details ?? {};
+        const asText = (v: unknown) => (typeof v === "string" || typeof v === "bigint" || typeof v === "number" ? String(v) : undefined);
+        return unlock(
+          first ? "FIRM_INSUFFICIENT_FUNDS" : null,
+          { error: (e as Error).message, ...textileInfo(e), required: asText(d["required"]), available: asText(d["available"]), retryInMs: MAX_BACKOFF_MS },
+          MAX_BACKOFF_MS,
+        );
+      }
       const r = await unlock("FIRM_REQUEST_FAILED", { error: (e as Error).message, ...textileInfo(e) }, DEFAULT_RETRY_MS);
       this.#textileBackoff(id, e); // replaces unlock's default delay
       return r;
     }
     this.#textileOk(id);
+    this.#underfunded.delete(id);
     if (res.status === "no_quote") {
       return unlock("FIRM_NO_QUOTE", { reason: res.reason, retryAfterMs: res.retryAfterMs }, res.retryAfterMs);
     }

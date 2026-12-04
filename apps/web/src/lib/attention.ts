@@ -1,6 +1,7 @@
 // What needs the owner right now, with the next step (D4-C1). Pure: derived from GET /status only, so
 // it is unit-tested without a browser. Worst first.
 import type { Status } from "./api";
+import { formatUsdt } from "./format";
 
 export type AttentionTone = "red" | "amber";
 
@@ -99,6 +100,23 @@ export function attention(s: Status, nowMs: number): Attention[] {
       title: "A payout needs a manual check",
       detail: `Obligation ${ids.map((i) => `#${i}`).join(", ")}: the agent could not prove from the chain whether the recipient was paid.`,
       next: "Do not pay it again. Open the Audit log for this obligation, compare with Celoscan (wallet → recipient transfer), and settle it by hand.",
+    });
+  }
+
+  // Q-TX-8: Textile will not quote while the wallet holds less USD₮ than the payout costs. The server
+  // only returns this while the obligation is still APPROVED, so it clears once paid or rejected.
+  const funds = has("FIRM_INSUFFICIENT_FUNDS");
+  if (funds.length > 0) {
+    const ids = [...new Set(funds.map((a) => a.refId).filter(Boolean))];
+    const d = funds[0]!.data;
+    const str = (k: string) => (typeof d[k] === "string" ? (d[k] as string) : undefined);
+    const need = str("required") && str("available") ? ` Textile asked for ${formatUsdt(str("required"))} USD₮; the wallet holds ${formatUsdt(str("available"))}.` : "";
+    out.push({
+      key: "funds",
+      tone: "amber",
+      title: "Wallet is short of USD₮: payout waiting",
+      detail: `Obligation ${ids.map((i) => `#${i}`).join(", ")} is approved, but there is not enough USD₮ in the wallet to buy the local token.${need} Nothing was sent.`,
+      next: "Send USD₮ to the agent wallet (address on this page). The agent re-checks every few minutes and pays once the balance covers it, while the conversion window is open.",
     });
   }
 

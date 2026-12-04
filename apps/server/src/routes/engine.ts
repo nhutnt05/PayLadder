@@ -26,7 +26,14 @@ export const ALERT_ACTIONS = [
   "RECONCILE_MANUAL",
   "CRITICAL_SPLIT_TRANSFER_FAILED",
   "CRITICAL_RECONCILE_TRANSFER_MISSING",
+  "FIRM_INSUFFICIENT_FUNDS",
 ] as const;
+
+/**
+ * Alerts about an obligation that is still waiting: they stop being true once it leaves APPROVED (the
+ * owner rejected it, or it was paid), so they are dropped then instead of lingering for 24 h (D5-B1).
+ */
+const WHILE_APPROVED = new Set<string>(["AUTO_APPROVAL_HELD", "FIRM_INSUFFICIENT_FUNDS"]);
 const firstLine = (e: unknown, fallback: string) => (e as Error).message?.split("\n")[0] || fallback;
 
 function capToken(address: string | undefined): { symbol: string | null; decimals: number | null } {
@@ -101,11 +108,16 @@ export const engineRoutes =
       }
 
       const window = { leadTimeMin: settings.leadTimeMin, safetyMarginMin: settings.safetyMarginMin };
-      const alerts = await prisma.auditEvent.findMany({
+      const recentAlerts = await prisma.auditEvent.findMany({
         where: { action: { in: [...ALERT_ACTIONS] }, ts: { gte: new Date(t.getTime() - DAY_MS) } },
         orderBy: { id: "desc" },
         take: 20,
       });
+      const waitingIds = [...new Set(recentAlerts.filter((a) => WHILE_APPROVED.has(a.action) && a.refType === "Obligation").map((a) => Number(a.refId)))].filter(Number.isSafeInteger);
+      const stillApproved = new Set(
+        (await prisma.obligation.findMany({ where: { id: { in: waitingIds }, status: "APPROVED" }, select: { id: true } })).map((o) => String(o.id)),
+      );
+      const alerts = recentAlerts.filter((a) => !WHILE_APPROVED.has(a.action) || stillApproved.has(String(a.refId)));
       const payouts = await prisma.payout.findMany({
         orderBy: { id: "desc" },
         take: 5,

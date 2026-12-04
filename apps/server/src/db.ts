@@ -7,6 +7,7 @@ import { PrismaClient } from "@prisma/client";
  */
 export const DEFAULT_DATABASE_URL = `file:${fileURLToPath(new URL("../prisma/dev.db", import.meta.url))}`;
 
-export function createPrisma(datasourceUrl: string = DEFAULT_DATABASE_URL): PrismaClient {
+/** DATABASE_URL (e.g. a throwaway demo database) overrides the default file. */
+export function createPrisma(datasourceUrl: string = process.env["DATABASE_URL"] || DEFAULT_DATABASE_URL): PrismaClient {
   return new PrismaClient({ datasourceUrl });
 }

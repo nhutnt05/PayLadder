@@ -124,6 +124,10 @@ export class Executor {
     return this.#d.wallet;
   }
 
+  get chain(): ChainReader {
+    return this.#d.chain;
+  }
+
   isDeferred(id: number): boolean {
     const t = this.#notBefore.get(id);
     return t !== undefined && t > this.#now().getTime();

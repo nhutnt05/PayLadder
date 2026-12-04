@@ -1,11 +1,11 @@
 // Entry point: pnpm --filter server dev (tsx watch) or node dist/server.js.
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import type { FastifyInstance } from "fastify";
 import { buildApp } from "./app.js";
 import { createPrisma } from "./db.js";
 import { loadServerEnv } from "./env.js";
-import { createEngineFromEnv } from "./engine/wire.js";
-import { Scheduler } from "./engine/scheduler.js";
+import { engineHandleFromEnv } from "./engine/wire.js";
 
 // Repo-root .env, from src/ and dist/ alike.
 const rootEnv = fileURLToPath(new URL("../../../.env", import.meta.url));
@@ -13,43 +13,48 @@ if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 
 const env = loadServerEnv();
 const prisma = createPrisma();
-const app = await buildApp({
+
+// Payout engine: ENGINE_MODE=real (default) | fake | off. A real engine without an agent session yet
+// degrades to "off" and the API still serves (the dashboard shows why).
+let app: FastifyInstance | undefined;
+const engine = engineHandleFromEnv({
+  prisma,
+  baseDir: fileURLToPath(new URL("../../../", import.meta.url)),
+  log: (m) => app?.log.info(m),
+});
+
+app = await buildApp({
   prisma,
   adminPassword: env.adminPassword,
   extraSecrets: env.extraSecrets,
   webOrigin: env.webOrigin,
+  engine,
   logger: {
     level: "info",
     // Request logs carry headers only through these serializers: never the admin password.
     redact: ["req.headers.x-admin-password", "req.headers.authorization"],
   },
 });
-
-// Payout engine. Off with ENGINE_ENABLED=false; also off (API still serves) when no agent session or
-// chain config is available yet, e.g. before grant-session has run.
-let scheduler: Scheduler | undefined;
-if (process.env["ENGINE_ENABLED"] !== "false") {
-  try {
-    const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
-    const engine = createEngineFromEnv({ prisma, baseDir: repoRoot, log: (m) => app.log.info(m) });
-    scheduler = new Scheduler(engine, prisma, { log: (m) => app.log.info(`engine: ${m}`) });
-  } catch (e) {
-    app.log.warn(`engine disabled: ${(e as Error).message}`);
-  }
-}
+const server = app;
 
 const close = async () => {
-  scheduler?.stop();
-  await app.close();
+  engine.scheduler?.stop();
+  await server.close();
   await prisma.$disconnect();
   process.exit(0);
 };
 process.once("SIGINT", close);
 process.once("SIGTERM", close);
 
-await app.listen({ host: env.host, port: env.port });
-// First tick reconciles every EXECUTING obligation before anything new is sent.
-scheduler?.start();
+await server.listen({ host: env.host, port: env.port });
+if (engine.scheduler) {
+  // First tick reconciles every EXECUTING obligation before anything new is sent.
+  engine.scheduler.start();
+  const f = engine.flags();
+  server.log.info(`engine ${engine.kind}: ${!f.DRY_RUN && f.MAINNET_ARMED ? "ARMED" : "dry run"}`);
+} else {
+  server.log.warn(`engine off: ${engine.disabledReason ?? "not configured"}`);
+}
 if (env.host !== "127.0.0.1" && env.host !== "localhost" && env.host !== "::1") {
-  app.log.warn(`listening on ${env.host}: the API is reachable beyond this machine`);
+  server.log.warn(`listening on ${env.host}: the API is reachable beyond this machine`);
 }

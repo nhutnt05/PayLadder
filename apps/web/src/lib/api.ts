@@ -1,0 +1,151 @@
+// The only thing the web app talks to: apps/server /api/v1. The admin password is passed in from React
+// state on every call; it is never written to storage, a cookie or the URL.
+
+export const API_BASE = (process.env["NEXT_PUBLIC_API_URL"] ?? "http://127.0.0.1:8787").replace(/\/$/, "");
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly issues?: { path: string[]; message: string }[],
+  ) {
+    super(message);
+  }
+}
+
+export async function apiFetch<T>(password: string, path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const headers: Record<string, string> = { "x-admin-password": password };
+  if (init.body !== undefined) headers["content-type"] = "application/json";
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/api/v1${path}`, {
+      method: init.method ?? "GET",
+      headers,
+      ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+      cache: "no-store",
+    });
+  } catch {
+    throw new ApiError(0, "unreachable", `Cannot reach the server at ${API_BASE}. Is \`pnpm --filter @payladder/server dev\` running?`);
+  }
+  if (res.status === 204) return undefined as T;
+  const json = (await res.json().catch(() => ({}))) as { error?: { code: string; message: string; issues?: { path: string[]; message: string }[] } };
+  if (!res.ok) {
+    const e = json.error;
+    throw new ApiError(res.status, e?.code ?? "http_error", e?.message ?? res.statusText, e?.issues);
+  }
+  return json as T;
+}
+
+// ---- DTOs (shapes returned by apps/server) --------------------------------------------------------
+
+export type TokenRow = { symbol: string; address: string; decimals: number | null };
+
+export interface Status {
+  now: string;
+  mode: "APPROVE" | "AUTO";
+  engine: { kind: "real" | "fake" | "off"; disabledReason: string | null; dryRun: boolean; flags: { DRY_RUN: boolean; MAINNET_ARMED: boolean } };
+  wallet: { address: string | null; usdtBalance: string | null; error: string | null };
+  runway: { days: string | null; outflow30dUsdt: string; basis: string };
+  session: {
+    address: string;
+    expiresAt: string;
+    expired: boolean;
+    revoked: boolean | null;
+    unknown: string[];
+    caps: { token: string | null; symbol: string | null; decimals: number | null; period: string; limit: string; spent: string | null; remaining: string | null }[];
+  } | null;
+  sessionError: string | null;
+  nextConversions: {
+    id: number;
+    recipient: string;
+    token: string;
+    decimals: number;
+    amountLocal: string;
+    status: string;
+    dueAt: string;
+    opensAt: string;
+    closesAt: string;
+  }[];
+  tokens: TokenRow[];
+}
+
+export interface Recipient {
+  id: number;
+  name: string;
+  country: string;
+  address: string;
+  token: string;
+  external: boolean;
+  consentToBeNamed: boolean;
+  fundedByTeam: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Obligation {
+  id: number;
+  recipientId: number;
+  recipient: { id: number; name: string; token: string; address: string };
+  token: string;
+  decimals: number;
+  amountLocal: string;
+  dueAt: string;
+  kind: string;
+  memo: string | null;
+  maxUsdt: string;
+  status: string;
+  approvedMaxUsdt: string | null;
+  lockedAt: string | null;
+  createdAt: string;
+}
+
+export interface Approval {
+  id: number;
+  recipient: { id: number; name: string; address: string; token: string };
+  token: string;
+  decimals: number;
+  amountLocal: string;
+  dueAt: string;
+  maxUsdt: string;
+  suggestedMaxUsdt: string | null;
+  preview: { quoteId: number; at: string; takerPays: string; feeAmount: string; buyAmount: string; rateWad: string | null } | null;
+}
+
+export interface AuditEvent {
+  id: number;
+  ts: string;
+  actor: string;
+  action: string;
+  refType: string | null;
+  refId: string | null;
+  data: Record<string, unknown>;
+  txHash: string | null;
+  dryRun: boolean;
+}
+
+export interface Settings {
+  mode: "APPROVE" | "AUTO";
+  perPayoutMaxUsdt: string;
+  approveToleranceBps: number;
+  leadTimeMin: number;
+  safetyMarginMin: number;
+  maxDeviationBps: number;
+}
+
+export const TOKEN_SYMBOLS = ["USDT", "cNGN", "IDRX", "wARS", "wBRL", "wMXN", "wCOP"] as const;
+export const OBLIGATION_KINDS = ["PAYROLL", "INVOICE", "GRANT"] as const;
+
+/**
+ * Decimals per token for formatting audit amounts. Mirrors packages/chain TOKENS (read onchain on
+ * 2 Dec 2026, docs/01 §7); /status returns the same table from the server.
+ */
+export const TOKEN_DECIMALS: Readonly<Record<string, number>> = {
+  USDT: 6,
+  cNGN: 6,
+  IDRX: 2,
+  wARS: 18,
+  wBRL: 18,
+  wMXN: 18,
+  wCOP: 18,
+};

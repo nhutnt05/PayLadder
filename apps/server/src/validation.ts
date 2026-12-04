@@ -108,6 +108,9 @@ export const auditQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
   /** Cursor: return events with id < before (newest first). */
   before: z.coerce.number().int().positive().optional(),
+  /** Filter: entries about one record, e.g. refType=Recipient&refId=3. */
+  refType: z.string().trim().min(1).max(40).optional(),
+  refId: z.string().trim().min(1).max(80).optional(),
 });
 
 export const settingsPut = z

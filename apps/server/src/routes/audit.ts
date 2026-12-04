@@ -9,9 +9,9 @@ export const auditRoutes =
   async (app) => {
     // Newest first, cursor = id. nextBefore is null on the last page.
     app.get("/audit", async (req) => {
-      const { limit, before } = auditQuery.parse(req.query);
+      const { limit, before, refType, refId } = auditQuery.parse(req.query);
       const rows = await prisma.auditEvent.findMany({
-        where: before ? { id: { lt: before } } : {},
+        where: { ...(before ? { id: { lt: before } } : {}), ...(refType ? { refType } : {}), ...(refId ? { refId } : {}) },
         orderBy: { id: "desc" },
         take: limit + 1,
       });

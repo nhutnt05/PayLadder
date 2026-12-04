@@ -9,6 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { PrismaClient } from "@prisma/client";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app.js";
+import type { EngineHandle } from "../src/engine/handle.js";
 
 export const ADMIN_PASSWORD = "test-admin-password-123";
 export const TEXTILE_KEY = "tx_live_secret_key_for_tests";
@@ -23,7 +24,7 @@ export interface TestCtx {
   close: () => Promise<void>;
 }
 
-export async function makeApp(): Promise<TestCtx> {
+export async function makeApp(opts: { engine?: (prisma: PrismaClient) => EngineHandle; now?: () => Date } = {}): Promise<TestCtx> {
   const file = join(tmpdir(), `payladder-test-${randomUUID()}.db`);
   const db = new DatabaseSync(file);
   for (const dir of readdirSync(migrationsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort()) {
@@ -32,7 +33,13 @@ export async function makeApp(): Promise<TestCtx> {
   db.close();
 
   const prisma = new PrismaClient({ datasourceUrl: `file:${file}` });
-  const app = await buildApp({ prisma, adminPassword: ADMIN_PASSWORD, extraSecrets: [TEXTILE_KEY], now: () => NOW });
+  const app = await buildApp({
+    prisma,
+    adminPassword: ADMIN_PASSWORD,
+    extraSecrets: [TEXTILE_KEY],
+    now: opts.now ?? (() => NOW),
+    ...(opts.engine ? { engine: opts.engine(prisma) } : {}),
+  });
   return {
     app,
     prisma,

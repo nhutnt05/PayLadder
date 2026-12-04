@@ -7,6 +7,9 @@ import type { PrismaClient } from "@prisma/client";
 import { getAddress, isAddress, type Address } from "viem";
 import { ViemChainReader } from "./chainReader.js";
 import { Executor } from "./executor.js";
+import { createFakeEngine } from "./fakes.js";
+import type { EngineHandle } from "./handle.js";
+import { Scheduler } from "./scheduler.js";
 
 /** LimitOrderReactor from the hackathon brief (docs/01 §7); same default as scripts/owner/policy.mainnet.ts. */
 export const DEFAULT_TEXTILE_REACTOR: Address = "0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3";
@@ -39,4 +42,43 @@ export function createEngineFromEnv(o: EngineEnvOptions): Executor {
     splitExecute: split === "true",
     ...(o.log ? { log: o.log } : {}),
   });
+}
+
+/**
+ * ENGINE_MODE: "real" (default), "fake" (in-memory demo, never touches a chain) or "off".
+ * ENGINE_ENABLED=false is the older spelling of "off". A real engine that cannot start (no session
+ * yet) degrades to "off" with the reason, still showing the wallet's USD₮ balance when it can.
+ */
+export function engineHandleFromEnv(o: EngineEnvOptions): EngineHandle {
+  const env = o.env ?? process.env;
+  const flags = () => loadSafetyFlags(env);
+  const mode = env["ENGINE_MODE"] || (env["ENGINE_ENABLED"] === "false" ? "off" : "real");
+  const sched = (ex: Executor) => new Scheduler(ex, o.prisma, { log: (m) => o.log?.(`engine: ${m}`) });
+
+  if (mode === "off") return { kind: "off", disabledReason: "ENGINE_MODE=off", flags };
+  if (mode === "fake") {
+    const armed = env["FAKE_ARMED"] === "true";
+    const f = createFakeEngine({ prisma: o.prisma, armed, ...(o.log ? { log: o.log } : {}) });
+    return { kind: "fake", scheduler: sched(f.executor), wallet: f.wallet, chain: f.chain, flags: () => f.flags };
+  }
+  if (mode !== "real") throw new Error('ENGINE_MODE must be "real", "fake" or "off"');
+  try {
+    const ex = createEngineFromEnv(o);
+    return { kind: "real", scheduler: sched(ex), wallet: ex.wallet, chain: ex.chain, flags };
+  } catch (e) {
+    const reason = (e as Error).message;
+    try {
+      const c = loadChainEnv(env);
+      const pc = createNetworkPublicClient("mainnet", c.CELO_RPC_URL);
+      return {
+        kind: "off",
+        disabledReason: reason,
+        walletAddress: c.ALTANA_WALLET_ADDRESS,
+        chain: new ViemChainReader(pc, { attributionCode: c.ATTRIBUTION_CODE }),
+        flags,
+      };
+    } catch {
+      return { kind: "off", disabledReason: reason, flags };
+    }
+  }
 }

@@ -4,7 +4,10 @@ import type { PrismaClient } from "@prisma/client";
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
 import { ADMIN_HEADER, passwordMatches } from "./auth.js";
 import { installErrorHandler } from "./errors.js";
+import { loadSafetyFlags } from "@payladder/chain";
+import type { EngineHandle } from "./engine/handle.js";
 import { auditRoutes } from "./routes/audit.js";
+import { engineRoutes } from "./routes/engine.js";
 import { obligationRoutes } from "./routes/obligations.js";
 import { recipientRoutes } from "./routes/recipients.js";
 import { settingsRoutes } from "./routes/settings.js";
@@ -16,6 +19,7 @@ export interface AppDeps {
   /** Values scrubbed from audit output wherever they appear (admin password, Textile key). */
   secrets: readonly string[];
   now: () => Date;
+  engine: EngineHandle;
 }
 
 export interface BuildAppOptions {
@@ -25,6 +29,8 @@ export interface BuildAppOptions {
   extraSecrets?: readonly string[];
   webOrigin?: string;
   now?: () => Date;
+  /** Payout engine view for /status, /approvals, /engine/tick. Default: off. */
+  engine?: EngineHandle;
   logger?: FastifyServerOptions["logger"];
 }
 
@@ -71,6 +77,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     prisma: opts.prisma,
     secrets: [opts.adminPassword, ...(opts.extraSecrets ?? [])],
     now: opts.now ?? (() => new Date()),
+    engine: opts.engine ?? { kind: "off", disabledReason: "not started", flags: () => loadSafetyFlags() },
   };
   await app.register(
     async (api) => {
@@ -78,6 +85,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       await api.register(obligationRoutes(deps));
       await api.register(auditRoutes(deps));
       await api.register(settingsRoutes(deps));
+      await api.register(engineRoutes(deps));
     },
     { prefix: API_PREFIX },
   );

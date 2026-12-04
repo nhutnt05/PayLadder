@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useApi } from "@/components/auth";
 import { Badge, ErrorBox, errorText, ModeBadge, PageTitle, StatusBadge, useLoad, When } from "@/components/ui";
 import { settingsWithMode, type Settings, type Status } from "@/lib/api";
+import { attention, type Attention } from "@/lib/attention";
 import { capPercent, celoscanAddress, countdown, formatBase, formatBps, formatUsdt, shortAddress } from "@/lib/format";
 
 function useNow(ms = 1000) {
@@ -54,11 +55,7 @@ export default function Dashboard() {
       </PageTitle>
       <ErrorBox error={error} />
       {tickMsg && <p className="muted mb-4 text-sm">{tickMsg}</p>}
-      {s && s.engine.kind === "off" && (
-        <div className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
-          Engine off: {s.engine.disabledReason ?? "not configured"}. Recipients and obligations can still be managed.
-        </div>
-      )}
+      {s && <AttentionList items={attention(s, now)} />}
       {s && (
         <div className="grid gap-4 md:grid-cols-3">
           <div className="card">
@@ -97,7 +94,13 @@ export default function Dashboard() {
             </Link>
           </div>
           {s.nextConversions.length === 0 ? (
-            <p className="muted px-4 py-6 text-sm">No open obligations.</p>
+            <p className="muted px-4 py-6 text-sm">
+              No open obligations. Add one on the{" "}
+              <Link href="/obligations" className="link">
+                Obligations
+              </Link>{" "}
+              page; the agent previews it when its window opens (24 h before the due date).
+            </p>
           ) : (
             <table className="table mt-2">
               <thead>
@@ -216,7 +219,7 @@ function RecentPayouts({ s }: { s: Status }) {
         </Link>
       </div>
       {s.recentPayouts.length === 0 ? (
-        <p className="muted px-4 py-6 text-sm">No payouts yet.</p>
+        <p className="muted px-4 py-6 text-sm">No payouts yet. Paid and dry-run payouts appear here with their Celoscan link.</p>
       ) : (
         <table className="table mt-2">
           <thead>
@@ -331,5 +334,29 @@ function ModeToggle({ mode, onChanged }: { mode: Status["mode"]; onChanged: () =
         </div>
       )}
     </>
+  );
+}
+
+const ATTENTION_TONE: Record<Attention["tone"], string> = {
+  red: "border-red-300 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-200",
+  amber: "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200",
+};
+
+/** What needs the owner now: what happened, and what to do next. */
+function AttentionList({ items }: { items: Attention[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="mb-4 space-y-2" aria-live="polite">
+      {items.map((a) => (
+        <div key={a.key} role={a.tone === "red" ? "alert" : "status"} className={`rounded-md border px-4 py-3 text-sm ${ATTENTION_TONE[a.tone]}`}>
+          <p className="font-semibold">{a.title}</p>
+          <p className="mt-1">{a.detail}</p>
+          <p className="mt-1">
+            <span className="font-semibold">Next: </span>
+            {a.next}
+          </p>
+        </div>
+      ))}
+    </div>
   );
 }

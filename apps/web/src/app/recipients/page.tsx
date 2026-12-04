@@ -80,7 +80,7 @@ export default function RecipientsPage() {
             {data?.items.length === 0 && (
               <tr>
                 <td colSpan={6} className="muted py-6 text-center">
-                  No recipients yet.
+                  No recipients yet. Use “Add recipient” with the wallet address from the recipient’s own message, checked by two people.
                 </td>
               </tr>
             )}

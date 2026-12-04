@@ -22,7 +22,9 @@ export default function ApprovalsPage() {
         <strong className="text-slate-700 dark:text-slate-200">The firm price is fetched at execution and must be ≤ your max.</strong>
       </p>
       <ErrorBox error={error} />
-      {data?.items.length === 0 && <div className="card muted text-center text-sm">Nothing awaiting approval.</div>}
+      {data?.items.length === 0 && <div className="card muted text-center text-sm">
+          Nothing awaiting approval. A payout appears here once its conversion window opens (24 h before it is due) and the agent has fetched a price.
+        </div>}
       <div className="grid gap-4 lg:grid-cols-2">
         {data?.items.map((a) => <ApprovalCard key={a.id} a={a} onDone={reload} />)}
       </div>

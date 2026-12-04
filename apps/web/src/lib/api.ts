@@ -77,6 +77,8 @@ export interface Status {
     opensAt: string;
     closesAt: string;
   }[];
+  /** Events of the last 24 h that need the owner (SESSION_REVOKED, SESSION_LIMIT, …), newest first. */
+  alerts: AuditEvent[];
   recentPayouts: {
     id: number;
     obligationId: number;

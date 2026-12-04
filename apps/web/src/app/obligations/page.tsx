@@ -72,7 +72,7 @@ export default function ObligationsPage() {
             {data?.items.length === 0 && (
               <tr>
                 <td colSpan={8} className="muted py-6 text-center">
-                  No obligations.
+                  No obligations yet. Use “New obligation”: who is paid, the exact local amount, the due date and the most it may cost in USD₮.
                 </td>
               </tr>
             )}

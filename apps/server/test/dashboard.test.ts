@@ -160,3 +160,17 @@ describe("caps when the wallet cannot report spending (real session, Q-ALT-13)",
     expect(cngn).toMatchObject({ spentSource: "audit-log", spent: "25000000000" });
   });
 });
+
+describe("alerts for the owner (D4-C1)", () => {
+  it("session errors of the last 24 h are listed newest first, older ones and other actions are not", async () => {
+    ctx = await makeApp({ engine: fake(true) });
+    const old = new Date(NOW.getTime() - 25 * 3600_000);
+    await ctx.prisma.auditEvent.create({ data: { actor: "agent", action: "SESSION_LIMIT", data: "{}", ts: old } });
+    await ctx.prisma.auditEvent.create({ data: { actor: "agent", action: "PAID", data: "{}", ts: NOW } });
+    await ctx.prisma.auditEvent.create({ data: { actor: "agent", action: "SESSION_LIMIT", refType: "Obligation", refId: "3", data: JSON.stringify({ error: "cap", password: "x" }), ts: NOW } });
+    await ctx.prisma.auditEvent.create({ data: { actor: "agent", action: "MODE_FORCED_APPROVE", refType: "Settings", refId: "1", data: "{}", ts: NOW } });
+    const alerts = (await call("GET", "/status")).body.alerts;
+    expect(alerts.map((a: any) => a.action)).toEqual(["MODE_FORCED_APPROVE", "SESSION_LIMIT"]);
+    expect(alerts[1]).toMatchObject({ refId: "3", data: { error: "cap", password: "[REDACTED]" } });
+  });
+});

@@ -1,6 +1,6 @@
 // Dashboard reads and the engine trigger:
 //   GET  /status      wallet USD₮, runway, session card (caps with spent today), next conversions,
-//                     last 5 payouts, mode, token table
+//                     last 5 payouts, alerts (events the owner must act on, last 24 h), mode, tokens
 //   GET  /approvals   AWAITING_APPROVAL items with their latest preview
 //   POST /engine/tick run one scheduler pass now (instead of waiting up to 60 s)
 import { TOKEN_LIST, TOKENS, type TokenSymbol } from "@payladder/chain";
@@ -10,10 +10,23 @@ import { getAddress } from "viem";
 import type { AppDeps } from "../app.js";
 import { tokenDecimals, USDT_DECIMALS } from "../domain.js";
 import { HttpError } from "../errors.js";
+import { auditDto } from "../audit.js";
 import { spentTodayFromAudit } from "../spent.js";
 import { getOrCreateSettings } from "./settings.js";
 
 const DAY_MS = 86_400_000;
+
+/** Audit actions that need the owner (dashboard banners with a next step, D4-C1). */
+export const ALERT_ACTIONS = [
+  "SESSION_REVOKED",
+  "SESSION_LIMIT",
+  "MODE_FORCED_APPROVE",
+  "CRITICAL_UNTAGGED",
+  "AUTO_APPROVAL_HELD",
+  "RECONCILE_MANUAL",
+  "CRITICAL_SPLIT_TRANSFER_FAILED",
+  "CRITICAL_RECONCILE_TRANSFER_MISSING",
+] as const;
 const firstLine = (e: unknown, fallback: string) => (e as Error).message?.split("\n")[0] || fallback;
 
 function capToken(address: string | undefined): { symbol: string | null; decimals: number | null } {
@@ -23,7 +36,7 @@ function capToken(address: string | undefined): { symbol: string | null; decimal
 }
 
 export const engineRoutes =
-  ({ prisma, now, engine }: AppDeps): FastifyPluginAsync =>
+  ({ prisma, now, engine, secrets }: AppDeps): FastifyPluginAsync =>
   async (app) => {
     app.get("/status", async () => {
       const t = now();
@@ -88,6 +101,11 @@ export const engineRoutes =
       }
 
       const window = { leadTimeMin: settings.leadTimeMin, safetyMarginMin: settings.safetyMarginMin };
+      const alerts = await prisma.auditEvent.findMany({
+        where: { action: { in: [...ALERT_ACTIONS] }, ts: { gte: new Date(t.getTime() - DAY_MS) } },
+        orderBy: { id: "desc" },
+        take: 20,
+      });
       const payouts = await prisma.payout.findMany({
         orderBy: { id: "desc" },
         take: 5,
@@ -124,6 +142,7 @@ export const engineRoutes =
             closesAt: w.closesAt.toISOString(),
           };
         }),
+        alerts: alerts.map((a) => auditDto(a, secrets)),
         recentPayouts: payouts.map((p) => ({
           id: p.id,
           obligationId: p.obligationId,

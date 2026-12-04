@@ -227,6 +227,9 @@ importers:
       '@payladder/erc8004':
         specifier: workspace:*
         version: link:../packages/integrations/erc8004
+      '@payladder/server':
+        specifier: workspace:*
+        version: link:../apps/server
       '@payladder/textile':
         specifier: workspace:*
         version: link:../packages/integrations/textile

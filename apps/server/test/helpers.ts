@@ -24,7 +24,9 @@ export interface TestCtx {
   close: () => Promise<void>;
 }
 
-export async function makeApp(opts: { engine?: (prisma: PrismaClient) => EngineHandle; now?: () => Date } = {}): Promise<TestCtx> {
+export async function makeApp(
+  opts: { engine?: (prisma: PrismaClient) => EngineHandle; now?: () => Date; ownerAddresses?: string[] } = {},
+): Promise<TestCtx> {
   const file = join(tmpdir(), `payladder-test-${randomUUID()}.db`);
   const db = new DatabaseSync(file);
   for (const dir of readdirSync(migrationsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort()) {
@@ -37,6 +39,7 @@ export async function makeApp(opts: { engine?: (prisma: PrismaClient) => EngineH
     prisma,
     adminPassword: ADMIN_PASSWORD,
     extraSecrets: [TEXTILE_KEY],
+    ...(opts.ownerAddresses ? { ownerAddresses: opts.ownerAddresses } : {}),
     now: opts.now ?? (() => NOW),
     ...(opts.engine ? { engine: opts.engine(prisma) } : {}),
   });

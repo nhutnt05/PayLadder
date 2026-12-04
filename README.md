@@ -104,6 +104,8 @@ pnpm --filter @payladder/server dev    # API + scheduler on 127.0.0.1:8787 (need
 pnpm --filter @payladder/web dev       # owner console on http://localhost:3000
 ```
 
+**Signing in to the console.** The owner signs in with a browser wallet (MetaMask, Rabby…) using Sign-In with Ethereum (EIP-4361): the server writes a one-time message for Celo (chain 42220) and the wallet signs it. It is not a transaction, costs no gas and moves no funds. Only addresses listed in `OWNER_ADDRESSES` in `.env` can sign in; each sign-in is recorded in the audit log as `OWNER_SIGNED_IN`. The session lasts 12 h in that browser tab. Scripts keep using the `x-admin-password` header.
+
 Before any live payout, run `pnpm tsx scripts/preflight.ts <obligationId>`. It is read-only and checks the arm switches, the session, the remaining caps against a fresh preview, the recipient's flags and checksum, the rate deviation and the balances. It exits non-zero on any failure. Record the payout in [docs/evidence/DAY-3.md](docs/evidence/DAY-3.md).
 
 Without a session the API still runs and the engine stays off. To try the whole approve-and-pay flow with no chain at all, start the server with `ENGINE_MODE=fake FAKE_ARMED=true` (see [apps/web/README.md](apps/web/README.md)).

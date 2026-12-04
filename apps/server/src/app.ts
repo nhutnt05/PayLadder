@@ -7,10 +7,12 @@ import { installErrorHandler } from "./errors.js";
 import { loadSafetyFlags } from "@payladder/chain";
 import type { EngineHandle } from "./engine/handle.js";
 import { auditRoutes } from "./routes/audit.js";
+import { authRoutes } from "./routes/auth.js";
 import { engineRoutes } from "./routes/engine.js";
 import { obligationRoutes } from "./routes/obligations.js";
 import { recipientRoutes } from "./routes/recipients.js";
 import { settingsRoutes } from "./routes/settings.js";
+import { bearerToken, WalletAuth } from "./walletAuth.js";
 
 export const API_PREFIX = "/api/v1";
 
@@ -25,6 +27,8 @@ export interface AppDeps {
 export interface BuildAppOptions {
   prisma: PrismaClient;
   adminPassword: string;
+  /** Wallets allowed to sign in to the web console (OWNER_ADDRESSES). Empty: wallet sign-in off. */
+  ownerAddresses?: readonly string[];
   /** Extra secret values to scrub from audit output. */
   extraSecrets?: readonly string[];
   webOrigin?: string;
@@ -43,6 +47,8 @@ declare module "fastify" {
   interface FastifyInstance {
     /** Every route registered, for the append-only test. */
     routeTable: RouteEntry[];
+    /** Owner wallet sign-in (SIWE) state. */
+    walletAuth: WalletAuth;
   }
 }
 
@@ -55,19 +61,27 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
 
   installErrorHandler(app);
+  const now = opts.now ?? (() => new Date());
+  const webOrigin = opts.webOrigin ?? "http://localhost:3000";
+  const walletAuth = new WalletAuth({ owners: opts.ownerAddresses ?? [], webOrigin, now });
+  app.decorate("walletAuth", walletAuth);
 
   await app.register(cors, {
-    origin: opts.webOrigin ?? "http://localhost:3000",
+    origin: webOrigin,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allowedHeaders: ["content-type", ADMIN_HEADER],
+    allowedHeaders: ["content-type", "authorization", ADMIN_HEADER],
   });
 
-  // Auth: everything except GET /health and CORS preflights needs the admin password.
+  // Auth: everything except GET /health, the two sign-in steps and CORS preflights needs either an owner
+  // wallet session (web console, "Authorization: Bearer <token>") or the admin password header (scripts).
+  const PUBLIC = new Set(["/health", `${API_PREFIX}/auth/challenge`, `${API_PREFIX}/auth/verify`]);
   app.addHook("onRequest", async (req, reply) => {
     if (req.method === "OPTIONS") return;
-    if (req.url.split("?")[0] === "/health") return;
+    const path = req.url.split("?")[0]!;
+    if (PUBLIC.has(path) && (path === "/health" || req.method === "POST")) return;
+    if (walletAuth.session(bearerToken(req.headers.authorization))) return;
     if (!passwordMatches(req.headers[ADMIN_HEADER], opts.adminPassword)) {
-      return reply.code(401).send({ error: { code: "unauthorized", message: `missing or wrong ${ADMIN_HEADER} header` } });
+      return reply.code(401).send({ error: { code: "unauthorized", message: `sign in with an owner wallet, or send the ${ADMIN_HEADER} header` } });
     }
   });
 
@@ -76,11 +90,12 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   const deps: AppDeps = {
     prisma: opts.prisma,
     secrets: [opts.adminPassword, ...(opts.extraSecrets ?? [])],
-    now: opts.now ?? (() => new Date()),
+    now,
     engine: opts.engine ?? { kind: "off", disabledReason: "not started", flags: () => loadSafetyFlags() },
   };
   await app.register(
     async (api) => {
+      await api.register(authRoutes(deps, walletAuth));
       await api.register(recipientRoutes(deps));
       await api.register(obligationRoutes(deps));
       await api.register(auditRoutes(deps));

@@ -1,16 +1,22 @@
 "use client";
-// Admin password gate. The password lives only in this React state: a reload asks again.
-import { createContext, useCallback, useContext, useState, type FormEvent, type ReactNode } from "react";
+// Owner sign-in with a browser wallet (Sign-In with Ethereum, EIP-4361). The server writes the message;
+// the wallet signs it with personal_sign: no transaction, no gas, and the key never leaves the wallet.
+// Only addresses in the server's OWNER_ADDRESSES can sign in. The session token lives in sessionStorage,
+// so a reload keeps you signed in and closing the tab signs you out.
+// EIP-1193 provider API: https://eips.ethereum.org/EIPS/eip-1193
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { apiFetch, ApiError, API_BASE } from "@/lib/api";
-import { Logo } from "./icons";
+import { Icon, Logo } from "./icons";
 
 interface AuthCtx {
-  password: string;
+  /** The signed-in owner wallet. */
+  address: string;
   call: <T>(path: string, init?: { method?: string; body?: unknown }) => Promise<T>;
   signOut: () => void;
 }
 
 const Ctx = createContext<AuthCtx | null>(null);
+const STORE = "payladder.session";
 
 export function useApi(): AuthCtx {
   const c = useContext(Ctx);
@@ -18,45 +24,98 @@ export function useApi(): AuthCtx {
   return c;
 }
 
-export function AuthGate({ children }: { children: ReactNode }) {
-  const [password, setPassword] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+type Eip1193 = { request(args: { method: string; params?: unknown[] }): Promise<unknown> };
+const provider = (): Eip1193 | undefined => (typeof window === "undefined" ? undefined : (window as unknown as { ethereum?: Eip1193 }).ethereum);
 
-  const signOut = useCallback(() => setPassword(null), []);
+/** UTF-8 text -> 0x hex, the personal_sign form every wallet accepts. */
+function toHex(text: string): string {
+  return `0x${Array.from(new TextEncoder().encode(text), (b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function walletError(e: unknown): string {
+  const err = e as { code?: number; message?: string };
+  if (err?.code === 4001) return "You cancelled the request in your wallet. Nothing was signed.";
+  if (err?.code === -32002) return "Your wallet already has a pending request: open it and finish or cancel that first.";
+  if (e instanceof ApiError) {
+    if (e.code === "not_owner") return `${e.message}. Switch to the owner account in your wallet and try again.`;
+    return e.message;
+  }
+  return err?.message ?? String(e);
+}
+
+type Session = { token: string; address: string };
+
+export function AuthGate({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [checking, setChecking] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [step, setStep] = useState<null | "connect" | "sign" | "verify">(null);
+  const [hasWallet, setHasWallet] = useState(true);
+
+  // Resume a session from this tab after a reload, if the server still knows it.
+  useEffect(() => {
+    setHasWallet(Boolean(provider()));
+    const raw = sessionStorage.getItem(STORE);
+    if (!raw) return setChecking(false);
+    const s = JSON.parse(raw) as Session;
+    apiFetch<{ address: string | null }>(s.token, "/auth/me")
+      .then((me) => (me.address ? setSession({ token: s.token, address: me.address }) : sessionStorage.removeItem(STORE)))
+      .catch(() => sessionStorage.removeItem(STORE))
+      .finally(() => setChecking(false));
+  }, []);
+
+  const drop = useCallback(() => {
+    sessionStorage.removeItem(STORE);
+    setSession(null);
+  }, []);
+
+  const signOut = useCallback(() => {
+    if (session) void apiFetch(session.token, "/auth/logout", { method: "POST" }).catch(() => {});
+    drop();
+  }, [session, drop]);
+
   const call = useCallback(
     async <T,>(path: string, init?: { method?: string; body?: unknown }) => {
-      if (password === null) throw new ApiError(401, "unauthorized", "signed out");
+      if (session === null) throw new ApiError(401, "unauthorized", "signed out");
       try {
-        return await apiFetch<T>(password, path, init);
+        return await apiFetch<T>(session.token, path, init);
       } catch (e) {
-        if (e instanceof ApiError && e.status === 401) setPassword(null);
+        if (e instanceof ApiError && e.status === 401) drop();
         throw e;
       }
     },
-    [password],
+    [session, drop],
   );
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
+  async function signIn() {
+    const eth = provider();
+    if (!eth) return setHasWallet(false);
     setError(null);
     try {
-      await apiFetch(draft, "/settings");
-      setPassword(draft);
-      setDraft("");
-    } catch (err) {
-      setError(err instanceof ApiError && err.status === 401 ? "Wrong password." : (err as Error).message);
+      setStep("connect");
+      const accounts = (await eth.request({ method: "eth_requestAccounts" })) as string[];
+      const address = accounts[0];
+      if (!address) throw new Error("The wallet returned no account.");
+      const ch = await apiFetch<{ nonce: string; message: string }>(null, "/auth/challenge", { method: "POST", body: { address } });
+      setStep("sign");
+      const signature = (await eth.request({ method: "personal_sign", params: [toHex(ch.message), address] })) as string;
+      setStep("verify");
+      const s = await apiFetch<Session>(null, "/auth/verify", { method: "POST", body: { nonce: ch.nonce, signature } });
+      sessionStorage.setItem(STORE, JSON.stringify({ token: s.token, address: s.address }));
+      setSession({ token: s.token, address: s.address });
+    } catch (e) {
+      setError(walletError(e));
     } finally {
-      setBusy(false);
+      setStep(null);
     }
   }
 
-  if (password === null) {
+  if (checking) return null;
+  if (session === null) {
+    const label = step === "connect" ? "Connecting wallet…" : step === "sign" ? "Sign the message in your wallet…" : step === "verify" ? "Checking signature…" : "Connect wallet & sign in";
     return (
       <div className="mx-auto mt-20 max-w-sm px-4">
-        <form onSubmit={submit} className="card space-y-5 p-6 shadow-lg">
+        <div className="card space-y-5 p-6 shadow-lg">
           <div className="flex items-center gap-3">
             <Logo className="h-10 w-10" />
             <div>
@@ -65,27 +124,40 @@ export function AuthGate({ children }: { children: ReactNode }) {
             </div>
           </div>
           <p className="muted text-sm">Pay people in their local stablecoin from one USD₮ wallet, with a price ceiling you approve.</p>
-          <label className="label">
-            Admin password
-            <input
-              type="password"
-              autoFocus
-              autoComplete="current-password"
-              className="input mt-1"
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-            />
-          </label>
-          {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
-          <button className="btn-primary w-full" disabled={busy || draft.length === 0}>
-            {busy ? "Checking…" : "Sign in"}
-          </button>
-          <p className="muted text-xs">
-            Kept in memory only: reloading the page signs you out. Server: <span className="mono">{API_BASE}</span>
-          </p>
-        </form>
+          {hasWallet ? (
+            <button className="btn-primary w-full py-2.5" onClick={signIn} disabled={step !== null}>
+              <Icon name="wallet" className="h-4 w-4" />
+              {label}
+            </button>
+          ) : (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+              No browser wallet found. Install MetaMask or Rabby (or open this page in a wallet&apos;s browser), import the owner account, then reload.
+            </div>
+          )}
+          {error && (
+            <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+              {error}
+            </p>
+          )}
+          <ul className="muted space-y-1 text-xs">
+            <li className="flex gap-2">
+              <Icon name="shield" className="mt-0.5 h-3.5 w-3.5 shrink-0" /> You sign a message, not a transaction: no gas, no funds move.
+            </li>
+            <li className="flex gap-2">
+              <Icon name="checkCircle" className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Only owner wallets set on the server can sign in.
+            </li>
+            <li className="flex gap-2">
+              <Icon name="clock" className="mt-0.5 h-3.5 w-3.5 shrink-0" /> The session lasts 12 h in this tab.
+            </li>
+            <li className="flex gap-2">
+              <Icon name="globe" className="mt-0.5 h-3.5 w-3.5 shrink-0" /> <span>
+                Server <span className="mono">{API_BASE}</span>
+              </span>
+            </li>
+          </ul>
+        </div>
       </div>
     );
   }
-  return <Ctx.Provider value={{ password, call, signOut }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ address: session.address, call, signOut }}>{children}</Ctx.Provider>;
 }

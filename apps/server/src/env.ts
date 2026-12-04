@@ -1,5 +1,6 @@
 // Server configuration. Secrets come from .env (docs/01 §7) and are never echoed in errors.
 import { z } from "zod";
+import { parseOwners } from "./walletAuth.js";
 
 export class ServerEnvError extends Error {
   override name = "ServerEnvError";
@@ -7,6 +8,8 @@ export class ServerEnvError extends Error {
 
 export interface ServerEnv {
   adminPassword: string;
+  /** Wallets that may sign in to the web console (SIWE). Empty: wallet sign-in off. */
+  ownerAddresses: string[];
   host: string;
   port: number;
   /** Origin allowed by CORS (apps/web dev server). */
@@ -24,6 +27,7 @@ const schema = z.object({
   SERVER_PORT: z.coerce.number().int().min(1).max(65535).default(8787),
   WEB_ORIGIN: z.url().default("http://localhost:3000"),
   TEXTILE_API_KEY: z.string().optional(),
+  OWNER_ADDRESSES: z.string().optional(),
 });
 
 export function loadServerEnv(source: Record<string, string | undefined> = process.env): ServerEnv {
@@ -36,8 +40,15 @@ export function loadServerEnv(source: Record<string, string | undefined> = proce
     throw new ServerEnvError(`invalid or missing: ${names.join(", ")}${hint}`);
   }
   const e = r.data;
+  let ownerAddresses: string[];
+  try {
+    ownerAddresses = parseOwners(e.OWNER_ADDRESSES);
+  } catch (err) {
+    throw new ServerEnvError((err as Error).message);
+  }
   return {
     adminPassword: e.ADMIN_PASSWORD,
+    ownerAddresses,
     host: e.SERVER_HOST,
     port: e.SERVER_PORT,
     webOrigin: e.WEB_ORIGIN,

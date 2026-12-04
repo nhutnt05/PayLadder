@@ -35,7 +35,7 @@ function usePendingApprovals(path: string) {
 
 export function Nav() {
   const path = usePathname();
-  const { signOut } = useApi();
+  const { signOut, address } = useApi();
   const pending = usePendingApprovals(path);
   return (
     <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/80 backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/80">
@@ -69,6 +69,12 @@ export function Nav() {
             );
           })}
         </nav>
+        <span className="hidden shrink-0 items-center gap-1.5 rounded-full border border-slate-200 px-2.5 py-1 text-xs lg:inline-flex dark:border-slate-700" title={`Signed in as ${address}`}>
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+          <span className="mono">
+            {address.slice(0, 6)}…{address.slice(-4)}
+          </span>
+        </span>
         <button className="btn-ghost shrink-0" onClick={signOut} title="Sign out">
           <Icon name="logout" className="h-4 w-4" />
           <span className="hidden sm:inline">Sign out</span>

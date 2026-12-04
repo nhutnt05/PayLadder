@@ -26,6 +26,7 @@ const engine = engineHandleFromEnv({
 app = await buildApp({
   prisma,
   adminPassword: env.adminPassword,
+  ownerAddresses: env.ownerAddresses,
   extraSecrets: env.extraSecrets,
   webOrigin: env.webOrigin,
   engine,

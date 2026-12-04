@@ -1,16 +1,23 @@
 # @payladder/web
 
-Owner console (Next.js 14 app router + Tailwind). It talks only to `apps/server` (`/api/v1`). No wallet
-connection: grant and revoke stay on the owner machine (`scripts/owner/`). The admin password is typed
-once and kept in React state only: a reload signs you out.
+Owner console (Next.js 14 app router + Tailwind). It talks only to `apps/server` (`/api/v1`).
+
+**Sign-in: owner wallet (SIWE, EIP-4361).** "Connect wallet & sign in" asks the browser wallet
+(EIP-1193: MetaMask, Rabby…) for its account, gets a one-time message from `POST /auth/challenge`, signs it
+with `personal_sign` and sends the signature to `POST /auth/verify`. It is a message, not a transaction: no
+gas, no funds move. The server accepts only addresses in `OWNER_ADDRESSES` (.env), checks the signature by
+ECDSA recovery (EOA signers; ERC-1271 contract signatures are not supported) and returns a 12 h bearer
+token kept in `sessionStorage` (a reload keeps you in; closing the tab signs you out). The wallet is used
+only to sign in: grant and revoke stay on the owner machine (`scripts/owner/`).
 
 | Page | What it shows |
 |---|---|
 | Dashboard | USD₮ balance, runway days, session card (expiry countdown, a used/left bar per token cap, revoked), last 5 payouts with Celoscan links, next conversions (due, window opens), mode badge and APPROVE/AUTO switch with a confirmation, engine badge, "Run engine now". With a real session, "used" is estimated from today's live payouts in the audit log (Q-ALT-13) and marked as such |
-| Recipients | list + add/edit; address with a "verify with recipient" reminder; after a save, the audit entry it wrote |
-| Obligations | list (status filter, cancel) + form: local amount as a decimal string, due date typed in ICT and shown with UTC |
-| Approvals | each AWAITING_APPROVAL payout: recipient, local amount, preview cost, fee, all-in rate, editable suggested max, Approve / Reject |
-| Audit log | action, amounts from base units, Celoscan link, tag-verified and dry-run/live badges, Export JSON |
+| Dashboard (first run) | a 4-step checklist (recipient → obligation → approve → first payout) until the first payout; a copyable plain-text receipt per payout (simulated / dry-run receipts say no money moved) |
+| Recipients | search, list + add/edit in a dialog; copy address; "Pay" opens a new obligation for that recipient; a toast names the audit entry a save wrote |
+| Obligations | status chips with counts, search, cancel with confirmation; form with quick due dates and a plain-language summary; local amount as a decimal string, due date typed in ICT and shown with UTC |
+| Approvals | each AWAITING_APPROVAL payout: recipient, local amount, preview cost, fee, all-in rate, share of the ceiling, editable suggested max with "Suggested"/"Ceiling" quick fills and warnings, Approve / Reject (confirmed) |
+| Audit log | action, amounts from base units, Celoscan link, tag-verified and dry-run/live badges, text filter, "only payouts and transactions", Export JSON |
 
 Amounts are formatted from base units with the token's decimals (`@payladder/core` `fromBase`, bigint only).
 Light and dark follow the OS setting.
@@ -18,7 +25,7 @@ Light and dark follow the OS setting.
 ## Run
 
 ```
-pnpm --filter @payladder/server dev        # API on 127.0.0.1:8787 (WEB_ORIGIN must be http://localhost:3000)
+pnpm --filter @payladder/server dev        # API on 127.0.0.1:8787 (WEB_ORIGIN must be http://localhost:3000; OWNER_ADDRESSES set)
 pnpm --filter @payladder/web dev           # http://localhost:3000
 ```
 

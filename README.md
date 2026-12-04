@@ -63,7 +63,7 @@ The local stablecoin never rests in the wallet: conversion and payout are one at
 | One-transaction revoke | owner CLI; the agent maps the refusal to `SESSION_REVOKED` and pauses AUTO | [scripts/owner/revoke-session.ts](scripts/owner/revoke-session.ts), [packages/integrations/altana/src/errors.ts](packages/integrations/altana/src/errors.ts) | not yet |
 | Agent acts only through the session | `SessionWallet` over the SDK's `execute`; dry-run and arm switches checked on every call | [packages/integrations/altana/src/real.ts](packages/integrations/altana/src/real.ts) | not yet |
 | ERC-8004 identity from the agent's wallet | tagged `register()` from the wallet; agent card served from this repo | [scripts/owner/register-agent.ts](scripts/owner/register-agent.ts), [docs/agent-card.json](docs/agent-card.json) | not yet registered |
-| Compromised-agent demo | planned: four out-of-policy calls that must revert ([docs/01](docs/01_ARCHITECTURE.md) §4) | not written yet | not yet |
+| Compromised-agent demo | four out-of-policy calls with the real session key: USD₮ transfer, a non-allowlisted contract, a local-token transfer over the cap, and any call after revoke ([docs/01](docs/01_ARCHITECTURE.md) §4) | [scripts/demo-attack.ts](scripts/demo-attack.ts) | not yet run |
 
 ## Safety model
 
@@ -123,7 +123,7 @@ _To be generated from the audit log (`GET /api/v1/audit/export`) once mainnet pa
 | API (Fastify + Prisma/SQLite) and owner console (Next.js) | built, tested; approve flow clicked through with the fake engine |
 | ERC-8004 registration | script built; not yet run |
 | Mainnet payouts, tagged transactions, named recipients | not yet |
-| Compromised-agent demo script | not yet written |
+| Compromised-agent demo script | built, tested; not yet run on mainnet |
 
 ## Repository
 

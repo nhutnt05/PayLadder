@@ -107,7 +107,20 @@ export class AltanaSessionWallet implements SessionWallet {
     try {
       r = await this.#d.client.execute({ session: this.#d.session, calls: [...calls], ...this.#fee() });
     } catch (e) {
-      throw mapThrown(e);
+      // After a revoke the next execute "reverts at validation" (docs.altana.network/sdk/revoke-session),
+      // but no error code is documented for it (Q-ALT-14). So when a refusal could be a revoke, read
+      // the key: gone = SESSION_REVOKED, keeping the relay's code for the evidence.
+      const m = mapThrown(e);
+      if (m.kind === "SESSION_NOT_ALLOWED" || m.kind === "SESSION_LIMIT" || m.kind === "UNKNOWN") {
+        if ((await this.#keyRevoked()) === true) {
+          throw new SessionWalletError("SESSION_REVOKED", `the session key is no longer on the account (revoked); relay said: ${m.message}`, {
+            ...(m.altanaCode ? { altanaCode: m.altanaCode } : {}),
+            ...(m.statusCode !== undefined ? { statusCode: m.statusCode } : {}),
+            cause: e,
+          });
+        }
+      }
+      throw m;
     }
     const latencyMs = Math.round(performance.now() - t0);
 

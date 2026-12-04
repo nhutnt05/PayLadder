@@ -118,6 +118,29 @@ describe("AltanaSessionWallet.execute", () => {
     });
     await expect(w.execute([call])).rejects.toMatchObject({ kind: "SESSION_LIMIT", altanaCode: "spend_limit_exceeded" });
   });
+
+  it("a thrown refusal with the key gone -> SESSION_REVOKED, keeping the relay code", async () => {
+    const refuse = async () => {
+      throw new AltanaError({ code: "call_not_permitted", statement: "not allowed", action: "grant a new session" });
+    };
+    const { w } = make({ execute: refuse, hasKey: false });
+    await expect(w.execute([call])).rejects.toMatchObject({ kind: "SESSION_REVOKED", altanaCode: "call_not_permitted" });
+    const { w: still } = make({ execute: refuse, hasKey: true });
+    await expect(still.execute([call])).rejects.toMatchObject({ kind: "SESSION_NOT_ALLOWED" });
+    const { w: unreadable, publicClient } = make({ execute: refuse, hasKey: new HttpRequestError({ url: "http://rpc" }) });
+    await expect(unreadable.execute([call])).rejects.toMatchObject({ kind: "SESSION_NOT_ALLOWED" });
+    expect(publicClient.readContract).toHaveBeenCalled();
+  });
+
+  it("a thrown relay outage does not trigger a key read", async () => {
+    const { w, publicClient } = make({
+      execute: async () => {
+        throw new AltanaError({ code: "relay_unreachable", statement: "down", action: "retry" });
+      },
+    });
+    await expect(w.execute([call])).rejects.toMatchObject({ kind: "RELAY_FAILED" });
+    expect(publicClient.readContract).not.toHaveBeenCalled();
+  });
 });
 
 describe("error mapping table (docs.altana.network/sdk/errors)", () => {

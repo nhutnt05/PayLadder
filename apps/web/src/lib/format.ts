@@ -92,3 +92,17 @@ export const celoscanAddress = (a: string) => `https://celoscan.io/address/${a}`
 /** Audit data keys that hold USD₮ base units, and those that hold local-token base units. */
 export const USDT_KEYS = ["takerPays", "feeAmount", "approvedMaxUsdt", "maxUsdt", "suggested", "fee"] as const;
 export const LOCAL_KEYS = ["buyAmount", "amountLocal", "balance"] as const;
+
+/** Whole percent of a cap used, 0–100, from base-unit strings (bigint, no floats on amounts). */
+export function capPercent(spent: string | null, limit: string): number | null {
+  if (spent === null) return null;
+  const l = BigInt(limit);
+  if (l <= 0n) return null;
+  const pct = (BigInt(spent) * 100n) / l;
+  return Number(pct > 100n ? 100n : pct);
+}
+
+/** 150 -> "150 bps (1.5%)". */
+export function formatBps(bps: number): string {
+  return `${bps} bps (${(bps / 100).toString()}%)`;
+}

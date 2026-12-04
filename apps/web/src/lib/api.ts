@@ -53,7 +53,17 @@ export interface Status {
     expired: boolean;
     revoked: boolean | null;
     unknown: string[];
-    caps: { token: string | null; symbol: string | null; decimals: number | null; period: string; limit: string; spent: string | null; remaining: string | null }[];
+    caps: {
+      token: string | null;
+      symbol: string | null;
+      decimals: number | null;
+      period: string;
+      limit: string;
+      spent: string | null;
+      remaining: string | null;
+      /** session = read from the wallet; audit-log = estimate from today's live PAID entries (Q-ALT-13). */
+      spentSource: "session" | "audit-log" | null;
+    }[];
   } | null;
   sessionError: string | null;
   nextConversions: {
@@ -66,6 +76,21 @@ export interface Status {
     dueAt: string;
     opensAt: string;
     closesAt: string;
+  }[];
+  recentPayouts: {
+    id: number;
+    obligationId: number;
+    recipient: string;
+    token: string;
+    decimals: number;
+    amountLocal: string;
+    takerPays: string;
+    status: string;
+    dryRun: boolean;
+    txHash: string | null;
+    celoscanUrl: string | null;
+    tagVerified: boolean;
+    at: string;
   }[];
   tokens: TokenRow[];
 }
@@ -126,7 +151,10 @@ export interface AuditEvent {
 
 export interface Settings {
   mode: "APPROVE" | "AUTO";
+  /** USD₮ base units. */
   perPayoutMaxUsdt: string;
+  /** The same in whole USD₮, as PUT /settings expects it. */
+  perPayoutMaxUsdtDecimal: string;
   approveToleranceBps: number;
   leadTimeMin: number;
   safetyMarginMin: number;
@@ -149,3 +177,15 @@ export const TOKEN_DECIMALS: Readonly<Record<string, number>> = {
   wMXN: 18,
   wCOP: 18,
 };
+
+/** PUT /settings takes the whole object: the current settings with only the mode changed. */
+export function settingsWithMode(s: Settings, mode: Settings["mode"]) {
+  return {
+    mode,
+    leadTimeMin: s.leadTimeMin,
+    safetyMarginMin: s.safetyMarginMin,
+    maxDeviationBps: s.maxDeviationBps,
+    perPayoutMaxUsdt: s.perPayoutMaxUsdtDecimal,
+    approveToleranceBps: s.approveToleranceBps,
+  };
+}

@@ -21,7 +21,7 @@ import {
   type SessionLeg,
 } from "@payladder/chain";
 import { fromBase as baseToDecimal } from "@payladder/core";
-import { chainLabel, ownerContext } from "./common.js";
+import { chainLabel, ownerContext, saveTxEvidence } from "./common.js";
 
 const { values } = parseArgs({
   options: { network: { type: "string" }, "dry-run": { type: "boolean", default: false } },
@@ -92,6 +92,14 @@ if (result.transactionHash) {
   const publicClient = createNetworkPublicClient(network, network === "mainnet" ? ctx.env.CELO_RPC_URL : undefined);
   const tag = await verifyTag(publicClient, result.transactionHash, ctx.env.ATTRIBUTION_CODE);
   console.log(`verifyTag: ${JSON.stringify(tag)}`);
+  const saved = saveTxEvidence("revoke", network, {
+    wallet: ctx.wallet.address,
+    keyId: envelope.keyId,
+    tx: result.transactionHash,
+    celoscan: explorerTx(network, result.transactionHash),
+    ...tag,
+  });
+  console.log(`Evidence saved to ${saved}`);
 }
 
 // Archive the revoked session so a new grant can be made. Nothing is deleted.

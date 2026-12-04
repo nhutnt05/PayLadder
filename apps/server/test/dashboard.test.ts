@@ -99,6 +99,20 @@ describe("APPROVE flow over HTTP with the fake engine", () => {
     expect(usdtCap).toMatchObject({ limit: "40000000", period: "day", decimals: 6 });
     expect(BigInt(usdtCap.spent)).toBeGreaterThan(0n);
     expect(BigInt(usdtCap.remaining)).toBe(40_000_000n - BigInt(usdtCap.spent));
+    expect(usdtCap.spentSource).toBe("session");
+    expect(s.body.recentPayouts).toHaveLength(1);
+    expect(s.body.recentPayouts[0]).toMatchObject({
+      obligationId: id,
+      recipient: "Tunde",
+      token: "cNGN",
+      decimals: 6,
+      amountLocal: "25000000000",
+      status: "PAID",
+      dryRun: false,
+      tagVerified: true,
+      celoscanUrl: expect.stringMatching(/^https:\/\/celoscan\.io\/tx\/0x/),
+    });
+    expect(BigInt(s.body.recentPayouts[0].takerPays)).toBeGreaterThan(16_000_000n);
 
     const audit = await call("GET", `/audit?refType=Obligation&refId=${id}`);
     const actions = audit.body.items.map((a: any) => a.action);
@@ -114,5 +128,35 @@ describe("APPROVE flow over HTTP with the fake engine", () => {
     await call("POST", "/engine/tick");
     expect((await call("GET", `/obligations/${id}`)).body.status).toBe("SKIPPED_DRY_RUN");
     expect((await call("GET", "/status")).body.engine.dryRun).toBe(true);
+  });
+});
+
+describe("caps when the wallet cannot report spending (real session, Q-ALT-13)", () => {
+  it("daily caps fall back to today's live PAID audit entries, marked audit-log", async () => {
+    const blind = (prisma: PrismaClient): EngineHandle => {
+      const f = createFakeEngine({ prisma, armed: true, now: () => NOW });
+      const wallet = Object.assign(Object.create(f.wallet), {
+        status: async () => {
+          const st = await f.wallet.status();
+          return { ...st, caps: st.caps.map((c) => ({ ...c, spentThisPeriod: undefined })), unknown: ["caps.spentThisPeriod"] };
+        },
+      });
+      return { kind: "fake", scheduler: new Scheduler(f.executor, prisma, { now: () => NOW }), wallet, chain: f.chain, flags: () => f.flags };
+    };
+    ctx = await makeApp({ engine: blind });
+    const id = await obligation();
+    await call("POST", "/engine/tick");
+    await call("POST", `/obligations/${id}/approve`, {});
+    await call("POST", "/engine/tick");
+    const paid = (await call("GET", `/audit?refType=Obligation&refId=${id}`)).body.items.find((a: any) => a.action === "PAID");
+    // A dry-run PAID-looking row must never count.
+    await ctx.prisma.auditEvent.create({ data: { actor: "agent", action: "PAID", data: JSON.stringify({ takerPays: "999000000", token: "cNGN", buyAmount: "1" }), dryRun: true } });
+
+    const caps = (await call("GET", "/status")).body.session.caps;
+    const usdt = caps.find((c: any) => c.symbol === "USDT");
+    const cngn = caps.find((c: any) => c.symbol === "cNGN");
+    expect(usdt).toMatchObject({ spentSource: "audit-log", spent: paid.data.takerPays });
+    expect(BigInt(usdt.remaining)).toBe(40_000_000n - BigInt(paid.data.takerPays));
+    expect(cngn).toMatchObject({ spentSource: "audit-log", spent: "25000000000" });
   });
 });

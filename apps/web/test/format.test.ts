@@ -45,3 +45,25 @@ describe("countdown", () => {
     expect(countdown(0)).toBe("expired");
   });
 });
+
+describe("dashboard helpers (D3-C1)", () => {
+  it("capPercent: whole percent from base units, clamped, unknown stays unknown", async () => {
+    const { capPercent } = await import("../src/lib/format.js");
+    expect(capPercent("16736668", "40000000")).toBe(41);
+    expect(capPercent("0", "40000000")).toBe(0);
+    expect(capPercent("50000000", "40000000")).toBe(100);
+    expect(capPercent(null, "40000000")).toBeNull();
+    expect(capPercent("1", "0")).toBeNull();
+  });
+
+  it("formatBps", async () => {
+    const { formatBps } = await import("../src/lib/format.js");
+    expect(formatBps(150)).toBe("150 bps (1.5%)");
+  });
+
+  it("settingsWithMode keeps every other setting and sends the USD₮ cap as a decimal", async () => {
+    const { settingsWithMode } = await import("../src/lib/api.js");
+    const s = { mode: "APPROVE", perPayoutMaxUsdt: "20000000", perPayoutMaxUsdtDecimal: "20", approveToleranceBps: 200, leadTimeMin: 1440, safetyMarginMin: 120, maxDeviationBps: 150 } as const;
+    expect(settingsWithMode(s, "AUTO")).toEqual({ mode: "AUTO", leadTimeMin: 1440, safetyMarginMin: 120, maxDeviationBps: 150, perPayoutMaxUsdt: "20", approveToleranceBps: 200 });
+  });
+});

@@ -3,8 +3,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useApi } from "@/components/auth";
 import { Badge, ErrorBox, errorText, ModeBadge, PageTitle, StatusBadge, useLoad, When } from "@/components/ui";
-import type { Status } from "@/lib/api";
-import { celoscanAddress, countdown, formatBase, formatUsdt, shortAddress } from "@/lib/format";
+import { settingsWithMode, type Settings, type Status } from "@/lib/api";
+import { capPercent, celoscanAddress, countdown, formatBase, formatBps, formatUsdt, shortAddress } from "@/lib/format";
 
 function useNow(ms = 1000) {
   const [now, setNow] = useState(() => Date.now());
@@ -46,6 +46,7 @@ export default function Dashboard() {
     <>
       <PageTitle title="Dashboard">
         {s && <ModeBadge mode={s.mode} />}
+        {s && <ModeToggle mode={s.mode} onChanged={reload} />}
         {s && <EngineBadge s={s} />}
         <button className="btn" onClick={tick} disabled={busy || !s || s.engine.kind === "off"} title="Run one scheduler pass now">
           {busy ? "Running…" : "Run engine now"}
@@ -84,6 +85,8 @@ export default function Dashboard() {
           <SessionCard s={s} now={now} />
         </div>
       )}
+
+      {s && <RecentPayouts s={s} />}
 
       {s && (
         <section className="card mt-4 overflow-x-auto p-0">
@@ -164,7 +167,8 @@ function SessionCard({ s, now }: { s: Status; now: number }) {
           <ul className="mt-3 space-y-2 text-sm">
             {sess.caps.map((c, i) => {
               const sym = c.symbol ?? shortAddress(c.token);
-              const pct = c.spent !== null && BigInt(c.limit) > 0n ? Number((BigInt(c.spent) * 100n) / BigInt(c.limit)) : null;
+              const pct = capPercent(c.spent, c.limit);
+              const approx = c.spentSource === "audit-log" ? "≈ " : "";
               return (
                 <li key={i}>
                   <div className="flex justify-between gap-2">
@@ -176,13 +180,20 @@ function SessionCard({ s, now }: { s: Status; now: number }) {
                       <>limit {formatBase(c.limit, c.decimals)} · used: unknown (no onchain read, Q-ALT-13)</>
                     ) : (
                       <>
-                        used {formatBase(c.spent, c.decimals)} / {formatBase(c.limit, c.decimals)} · left {formatBase(c.remaining, c.decimals)}
+                        used {approx}
+                        {formatBase(c.spent, c.decimals)} / {formatBase(c.limit, c.decimals)} · left {approx}
+                        {formatBase(c.remaining, c.decimals)}
                       </>
+                    )}
+                    {c.spentSource === "audit-log" && (
+                      <span className="muted block" title="The session cannot report what it spent (Q-ALT-13); this counts today's live payouts in the audit log.">
+                        estimate from today&apos;s audit log
+                      </span>
                     )}
                   </div>
                   {pct !== null && (
-                    <div className="mt-1 h-1.5 rounded bg-slate-200 dark:bg-slate-800">
-                      <div className={`h-1.5 rounded ${pct > 80 ? "bg-red-500" : "bg-indigo-500"}`} style={{ width: `${Math.min(pct, 100)}%` }} />
+                    <div className="mt-1 h-2 rounded bg-slate-200 dark:bg-slate-800" role="meter" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${sym} cap used`}>
+                      <div className={`h-2 rounded ${pct >= 80 ? "bg-red-500" : pct >= 50 ? "bg-amber-500" : "bg-indigo-500"}`} style={{ width: `${pct}%` }} />
                     </div>
                   )}
                 </li>
@@ -192,5 +203,133 @@ function SessionCard({ s, now }: { s: Status; now: number }) {
         </>
       )}
     </div>
+  );
+}
+
+function RecentPayouts({ s }: { s: Status }) {
+  return (
+    <section className="card mt-4 overflow-x-auto p-0">
+      <div className="flex items-center justify-between px-4 pt-4">
+        <h2 className="font-semibold">Last payouts</h2>
+        <Link href="/audit" className="link text-sm">
+          Audit log
+        </Link>
+      </div>
+      {s.recentPayouts.length === 0 ? (
+        <p className="muted px-4 py-6 text-sm">No payouts yet.</p>
+      ) : (
+        <table className="table mt-2">
+          <thead>
+            <tr>
+              <th>When</th>
+              <th>Recipient</th>
+              <th>Amount</th>
+              <th>USD₮ cost</th>
+              <th>Result</th>
+              <th>Transaction</th>
+            </tr>
+          </thead>
+          <tbody>
+            {s.recentPayouts.map((p) => (
+              <tr key={p.id}>
+                <td>
+                  <When iso={p.at} />
+                </td>
+                <td>
+                  {p.recipient} <span className="muted text-xs">#{p.obligationId}</span>
+                </td>
+                <td className="whitespace-nowrap">
+                  {formatBase(p.amountLocal, p.decimals)} {p.token}
+                </td>
+                <td className="whitespace-nowrap">{formatUsdt(p.takerPays)}</td>
+                <td className="space-x-1">
+                  <StatusBadge status={p.status} />
+                  {p.dryRun ? <Badge tone="gray">dry run</Badge> : p.tagVerified ? <Badge tone="green">tag verified</Badge> : <Badge tone="red">UNTAGGED</Badge>}
+                </td>
+                <td>
+                  {p.celoscanUrl && p.txHash ? (
+                    <a className="link mono" href={p.celoscanUrl} target="_blank" rel="noreferrer">
+                      {shortAddress(p.txHash)}
+                    </a>
+                  ) : (
+                    <span className="muted">—</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+/** APPROVE <-> AUTO, with a confirmation that says exactly what changes. */
+function ModeToggle({ mode, onChanged }: { mode: Status["mode"]; onChanged: () => Promise<void> | void }) {
+  const { call } = useApi();
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const target: Status["mode"] = mode === "AUTO" ? "APPROVE" : "AUTO";
+
+  async function ask() {
+    setErr(null);
+    try {
+      setSettings(await call<Settings>("/settings"));
+    } catch (e) {
+      setErr(errorText(e));
+    }
+  }
+
+  async function confirm() {
+    if (!settings) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      await call<Settings>("/settings", { method: "PUT", body: settingsWithMode(settings, target) });
+      setSettings(null);
+      await onChanged();
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <button className="btn" onClick={ask} disabled={busy}>
+        Switch to {target}
+      </button>
+      {err && <span className="text-sm text-red-600 dark:text-red-400">{err}</span>}
+      {settings && (
+        <div className="fixed inset-0 z-10 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="mode-title">
+          <div className="card max-w-md">
+            <h2 id="mode-title" className="font-semibold">
+              Switch to {target} mode?
+            </h2>
+            {target === "AUTO" ? (
+              <p className="mt-2 text-sm">
+                The agent will pay <strong>without asking you</strong> when the preview costs at most {formatUsdt(settings.perPayoutMaxUsdt)} USD₮, is within the obligation&apos;s max, is
+                within {formatBps(settings.maxDeviationBps)} of the reference rate and the payout is inside its window. Anything else still waits for your approval. A session error or an
+                untagged transaction switches back to APPROVE.
+              </p>
+            ) : (
+              <p className="mt-2 text-sm">
+                Every payout will wait for your approval. Payouts AUTO has already approved are held and not executed until you reject them or switch AUTO back on.
+              </p>
+            )}
+            <div className="mt-4 flex justify-end gap-2">
+              <button className="btn" onClick={() => setSettings(null)} disabled={busy}>
+                Cancel
+              </button>
+              <button className="btn btn-primary" onClick={confirm} disabled={busy}>
+                {busy ? "Saving…" : `Yes, switch to ${target}`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createAltanaSessionWallet, type SessionWallet } from "@payladder/altana";
 import { createNetworkPublicClient, loadChainEnv, loadSafetyFlags, TOKENS, type TokenSymbol } from "@payladder/chain";
-import { createPrisma } from "@payladder/server";
+import { createPrisma, spentTodayFromAudit } from "@payladder/server";
 import { TextileFxProvider, TICKER_FOR_LOCAL } from "@payladder/textile";
 import { encodeFunctionData, erc20Abi, type Address } from "viem";
 import { MAINNET_DEFAULT_REACTOR } from "./owner/policy.mainnet.js";
@@ -39,18 +39,7 @@ try {
   const now = new Date();
 
   // Spent today, from our own audit log (no onchain read exists: Q-ALT-13).
-  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  const paid = await prisma.auditEvent.findMany({ where: { action: "PAID", dryRun: false, ts: { gte: dayStart } } });
-  const spentToday = new Map<string, bigint>();
-  const bump = (addr: string, v: bigint) => spentToday.set(addr.toLowerCase(), (spentToday.get(addr.toLowerCase()) ?? 0n) + v);
-  for (const e of paid) {
-    const d = JSON.parse(e.data) as Record<string, unknown>;
-    if (typeof d["takerPays"] === "string" && /^[0-9]+$/.test(d["takerPays"])) bump(usdt, BigInt(d["takerPays"]));
-    const sym = typeof d["token"] === "string" ? (d["token"] as string) : null;
-    if (sym && sym in TOKENS && typeof d["buyAmount"] === "string" && /^[0-9]+$/.test(d["buyAmount"])) {
-      bump(TOKENS[sym as TokenSymbol].address, BigInt(d["buyAmount"]));
-    }
-  }
+  const spentToday = await spentTodayFromAudit(prisma, now);
 
   // Session, relay quote (prices USD₮.approve(reactor, 0); nothing is signed or sent).
   let wallet: SessionWallet | undefined;

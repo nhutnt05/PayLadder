@@ -1,6 +1,7 @@
 // Shared plumbing for owner scripts. Runs on the OWNER machine only (PL-WAL-01, PL-WAL-03).
 // The admin key comes from .env.owner and is never printed, logged or put in process.env.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { parseEnv } from "node:util";
 import { z } from "zod";
 import {
@@ -112,4 +113,21 @@ export function parseExpiry(iso: string, nowMs = Date.now()): number {
 export function chainLabel(network: PayladderNetwork): string {
   const cfg = ALTANA_NETWORKS[network];
   return `${cfg.chain.name} (${cfg.chainId})`;
+}
+
+/**
+ * One owner transaction as evidence for scripts/gen-evidence.ts: docs/evidence/<stamp>-<kind>-<network>.json.
+ * Holds only public data (tx hash, key id, tag result); never a key.
+ */
+export function saveTxEvidence(
+  kind: "grant" | "revoke",
+  network: PayladderNetwork,
+  data: { wallet: string; keyId: string; tx: string; celoscan: string; tagVerified: boolean; codes: readonly string[] },
+): string {
+  const dir = join("docs", "evidence");
+  mkdirSync(dir, { recursive: true });
+  const at = new Date().toISOString();
+  const file = join(dir, `${at.replace(/[:.]/g, "-")}-${kind}-${network}.json`);
+  writeFileSync(file, `${JSON.stringify({ kind, at, network, ...data }, null, 2)}\n`);
+  return file;
 }

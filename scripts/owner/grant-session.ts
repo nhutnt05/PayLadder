@@ -32,7 +32,7 @@ import {
   type TokenSymbol,
 } from "@payladder/chain";
 import { fromBase as baseToDecimal } from "@payladder/core";
-import { chainLabel, DEFAULT_EXPIRY, ownerContext, parseExpiry } from "./common.js";
+import { chainLabel, DEFAULT_EXPIRY, ownerContext, parseExpiry, saveTxEvidence } from "./common.js";
 import { buildMainnetPermissions, MAINNET_DEFAULT_REACTOR } from "./policy.mainnet.js";
 import { buildSepoliaPermissions } from "./policy.sepolia.js";
 
@@ -198,6 +198,14 @@ console.log(`Session written to ${DEFAULT_SESSION_JSON_PATH}.`);
 if (result.transactionHash) {
   const tag = await verifyTag(publicClient, result.transactionHash, ctx.env.ATTRIBUTION_CODE);
   console.log(`verifyTag: ${JSON.stringify(tag)}`);
+  const saved = saveTxEvidence("grant", network, {
+    wallet: ctx.wallet.address,
+    keyId: result.keyId,
+    tx: result.transactionHash,
+    celoscan: explorerTx(network, result.transactionHash),
+    ...tag,
+  });
+  console.log(`Evidence saved to ${saved}`);
   if (!tag.tagVerified) {
     console.log(
       "  Note: SDK 1.2.0 tags only execute() transactions; grantSession is not passed the appCode (Q-TAG-5).",

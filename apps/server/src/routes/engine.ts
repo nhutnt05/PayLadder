@@ -1,5 +1,6 @@
 // Dashboard reads and the engine trigger:
-//   GET  /status      wallet USD₮, runway, session card, next conversions, mode, token table
+//   GET  /status      wallet USD₮, runway, session card (caps with spent today), next conversions,
+//                     last 5 payouts, mode, token table
 //   GET  /approvals   AWAITING_APPROVAL items with their latest preview
 //   POST /engine/tick run one scheduler pass now (instead of waiting up to 60 s)
 import { TOKEN_LIST, TOKENS, type TokenSymbol } from "@payladder/chain";
@@ -9,6 +10,7 @@ import { getAddress } from "viem";
 import type { AppDeps } from "../app.js";
 import { tokenDecimals, USDT_DECIMALS } from "../domain.js";
 import { HttpError } from "../errors.js";
+import { spentTodayFromAudit } from "../spent.js";
 import { getOrCreateSettings } from "./settings.js";
 
 const DAY_MS = 86_400_000;
@@ -56,21 +58,29 @@ export const engineRoutes =
       if (engine.wallet) {
         try {
           const s = await engine.wallet.status();
+          // The real session cannot report spent-this-period (Q-ALT-13): fall back to today's live PAID
+          // audit entries. Only for daily caps, since the estimate covers the UTC day.
+          const fromAudit = await spentTodayFromAudit(prisma, t);
           session = {
             address: s.address,
             expiresAt: s.expiresAt.toISOString(),
             expired: s.expired,
             revoked: s.revoked ?? null,
             unknown: s.unknown,
-            caps: s.caps.map((c) => ({
-              token: c.token ?? null,
-              ...capToken(c.token),
-              period: c.period,
-              limit: c.limit.toString(),
-              spent: c.spentThisPeriod === undefined ? null : c.spentThisPeriod.toString(),
-              remaining:
-                c.spentThisPeriod === undefined ? null : (c.limit > c.spentThisPeriod ? c.limit - c.spentThisPeriod : 0n).toString(),
-            })),
+            caps: s.caps.map((c) => {
+              const est = c.spentThisPeriod === undefined && c.token && c.period === "day" ? (fromAudit.get(c.token.toLowerCase()) ?? 0n) : undefined;
+              const spent = c.spentThisPeriod ?? est;
+              return {
+                token: c.token ?? null,
+                ...capToken(c.token),
+                period: c.period,
+                limit: c.limit.toString(),
+                spent: spent === undefined ? null : spent.toString(),
+                remaining: spent === undefined ? null : (c.limit > spent ? c.limit - spent : 0n).toString(),
+                /** session = read from the wallet; audit-log = estimate from today's live PAID entries. */
+                spentSource: c.spentThisPeriod !== undefined ? "session" : est !== undefined ? "audit-log" : null,
+              };
+            }),
           };
         } catch (e) {
           sessionError = firstLine(e, "session read failed");
@@ -78,6 +88,11 @@ export const engineRoutes =
       }
 
       const window = { leadTimeMin: settings.leadTimeMin, safetyMarginMin: settings.safetyMarginMin };
+      const payouts = await prisma.payout.findMany({
+        orderBy: { id: "desc" },
+        take: 5,
+        include: { obligation: { include: { recipient: { select: { name: true } } } }, quote: { select: { takerPays: true } } },
+      });
       return {
         now: t.toISOString(),
         mode: settings.mode,
@@ -109,6 +124,21 @@ export const engineRoutes =
             closesAt: w.closesAt.toISOString(),
           };
         }),
+        recentPayouts: payouts.map((p) => ({
+          id: p.id,
+          obligationId: p.obligationId,
+          recipient: p.obligation.recipient.name,
+          token: p.obligation.token,
+          decimals: tokenDecimals(p.obligation.token as TokenSymbol),
+          amountLocal: p.obligation.amountLocal,
+          takerPays: p.quote.takerPays,
+          status: p.status,
+          dryRun: p.dryRun,
+          txHash: p.txHash,
+          celoscanUrl: p.celoscanUrl,
+          tagVerified: p.tagVerified,
+          at: p.createdAt.toISOString(),
+        })),
         tokens: TOKEN_LIST.map((x) => ({ symbol: x.symbol, address: x.address, decimals: x.expectedDecimals })),
       };
     });

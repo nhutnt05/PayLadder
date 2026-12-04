@@ -110,7 +110,7 @@ Without a session the API still runs and the engine stays off. To try the whole 
 
 ## Evidence
 
-_To be generated from the audit log (`GET /api/v1/audit/export`) once mainnet payouts run._ It will list each payout with its Celoscan link, rate, fee, decoded attribution codes and `tagVerified`, plus the grant, revoke and ERC-8004 transactions. Until then the only mainnet evidence is read-only Textile previews in [docs/evidence/quotes](docs/evidence/quotes).
+_To be generated once mainnet payouts run:_ `pnpm tsx scripts/gen-evidence.ts` writes `docs/EVIDENCE.md` from the audit log (`GET /api/v1/audit/export`) and `docs/evidence/*.json`. It re-checks every transaction on Celo mainnet and refuses to write if one is not tag-verified. It will list each payout with its Celoscan link, rate, fee, decoded attribution codes and `tagVerified`, plus the grant, revoke and ERC-8004 transactions. Until then the only mainnet evidence is read-only Textile previews in [docs/evidence/quotes](docs/evidence/quotes).
 
 ## Status
 

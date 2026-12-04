@@ -6,7 +6,7 @@ once and kept in React state only: a reload signs you out.
 
 | Page | What it shows |
 |---|---|
-| Dashboard | USD₮ balance, runway days, session card (expiry countdown, caps used/left per token, revoked), next conversions (due, window opens), mode badge, engine badge, "Run engine now" |
+| Dashboard | USD₮ balance, runway days, session card (expiry countdown, a used/left bar per token cap, revoked), last 5 payouts with Celoscan links, next conversions (due, window opens), mode badge and APPROVE/AUTO switch with a confirmation, engine badge, "Run engine now". With a real session, "used" is estimated from today's live payouts in the audit log (Q-ALT-13) and marked as such |
 | Recipients | list + add/edit; address with a "verify with recipient" reminder; after a save, the audit entry it wrote |
 | Obligations | list (status filter, cancel) + form: local amount as a decimal string, due date typed in ICT and shown with UTC |
 | Approvals | each AWAITING_APPROVAL payout: recipient, local amount, preview cost, fee, all-in rate, editable suggested max, Approve / Reject |

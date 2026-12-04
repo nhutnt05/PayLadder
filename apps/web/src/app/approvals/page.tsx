@@ -1,30 +1,46 @@
 "use client";
-import { fromBase } from "@payladder/core";
+import { fromBase, toBase } from "@payladder/core";
 import { useState } from "react";
 import { useApi } from "@/components/auth";
-import { ErrorBox, errorText, PageTitle, useLoad, When } from "@/components/ui";
+import { Icon } from "@/components/icons";
+import { AddressChip, Dialog, EmptyState, ErrorBox, errorText, Meter, PageTitle, Skeleton, useLoad, useNow, useToast, When } from "@/components/ui";
 import type { Approval } from "@/lib/api";
-import { formatBase, formatIct, formatRateWad, formatUsdt, shortAddress } from "@/lib/format";
+import { celoscanAddress, formatBase, formatIct, formatRateWad, formatUsdt } from "@/lib/format";
+import { percentOf, relative } from "@/lib/ux";
 
 const DECIMAL = /^(0|[1-9][0-9]*)(\.[0-9]{1,6})?$/;
 
 export default function ApprovalsPage() {
   const { data, error, reload } = useLoad<{ items: Approval[] }>("/approvals");
+  const n = data?.items.length ?? 0;
   return (
     <>
-      <PageTitle title="Approvals">
+      <PageTitle
+        title={n > 0 ? `Approvals (${n})` : "Approvals"}
+        subtitle={
+          <>
+            Each payout below has an indicative price. Approving sets the most it may cost in USD₮.{" "}
+            <strong className="text-slate-700 dark:text-slate-200">The firm price is fetched at execution and must be ≤ your max.</strong>
+          </>
+        }
+      >
         <button className="btn" onClick={() => void reload()}>
-          Refresh
+          <Icon name="refresh" className="h-4 w-4" /> Refresh
         </button>
       </PageTitle>
-      <p className="muted mb-4 text-sm">
-        Each payout below has an indicative preview. Approving sets the most it may cost in USD₮.{" "}
-        <strong className="text-slate-700 dark:text-slate-200">The firm price is fetched at execution and must be ≤ your max.</strong>
-      </p>
       <ErrorBox error={error} />
-      {data?.items.length === 0 && <div className="card muted text-center text-sm">
-          Nothing awaiting approval. A payout appears here once its conversion window opens (24 h before it is due) and the agent has fetched a price.
-        </div>}
+      {!data && !error && (
+        <div className="card p-0">
+          <Skeleton rows={4} />
+        </div>
+      )}
+      {data?.items.length === 0 && (
+        <div className="card">
+          <EmptyState icon="checkCircle" title="Nothing awaiting approval.">
+            You are all caught up. A payout appears here once its conversion window opens (24 h before it is due) and the agent has fetched a price.
+          </EmptyState>
+        </div>
+      )}
       <div className="grid gap-4 lg:grid-cols-2">
         {data?.items.map((a) => <ApprovalCard key={a.id} a={a} onDone={reload} />)}
       </div>
@@ -34,10 +50,19 @@ export default function ApprovalsPage() {
 
 function ApprovalCard({ a, onDone }: { a: Approval; onDone: () => Promise<void> }) {
   const { call } = useApi();
+  const toast = useToast();
+  const now = useNow(30_000);
   const [max, setMax] = useState(a.suggestedMaxUsdt ? fromBase(BigInt(a.suggestedMaxUsdt), 6) : "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
+  const [confirmReject, setConfirmReject] = useState(false);
   const p = a.preview;
+
+  // How much of the ceiling the preview uses, and how much room the typed max leaves (bigint).
+  const maxBase = DECIMAL.test(max.trim()) ? toBase(max.trim(), 6) : null;
+  const usedPct = p ? percentOf(p.takerPays, a.maxUsdt) : null;
+  const overCeiling = maxBase !== null && maxBase > BigInt(a.maxUsdt);
+  const belowPreview = maxBase !== null && p !== null && maxBase < BigInt(p.takerPays);
 
   async function act(kind: "approve" | "reject") {
     setError(null);
@@ -45,10 +70,15 @@ function ApprovalCard({ a, onDone }: { a: Approval; onDone: () => Promise<void> 
       setError("Max must be a USD₮ amount like 17.50 (up to 6 decimals).");
       return;
     }
-    if (kind === "reject" && !confirm(`Reject and cancel payout #${a.id} to ${a.recipient.name}?`)) return;
     setBusy(kind);
     try {
       await call(`/obligations/${a.id}/${kind}`, { method: "POST", body: kind === "approve" ? { approvedMaxUsdt: max.trim() } : {} });
+      setConfirmReject(false);
+      toast(
+        kind === "approve"
+          ? `Approved #${a.id}: ${a.recipient.name} will be paid if the firm price is ≤ ${max.trim()} USD₮.`
+          : `Rejected #${a.id}. ${a.recipient.name} will not be paid for it.`,
+      );
       await onDone();
     } catch (e) {
       setError(errorText(e));
@@ -58,56 +88,99 @@ function ApprovalCard({ a, onDone }: { a: Approval; onDone: () => Promise<void> 
   }
 
   return (
-    <div className="card space-y-3">
+    <div className="card space-y-4">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="font-semibold">
-            #{a.id} · {a.recipient.name}
+          <p className="text-lg font-semibold">{a.recipient.name}</p>
+          <p className="muted text-xs">
+            #{a.id} · <AddressChip address={a.recipient.address} href={celoscanAddress(a.recipient.address)} />
           </p>
-          <p className="muted mono">{shortAddress(a.recipient.address)}</p>
         </div>
         <div className="text-right text-sm">
-          <p className="muted text-xs">due</p>
+          <p className="muted text-xs">due {relative(Date.parse(a.dueAt), now)}</p>
           <When iso={a.dueAt} />
         </div>
       </div>
 
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-        <dt className="muted">Recipient gets</dt>
-        <dd className="text-right font-semibold">
-          {formatBase(a.amountLocal, a.decimals)} {a.token}
-        </dd>
-        <dt className="muted">Preview cost</dt>
-        <dd className="text-right">{p ? `${formatUsdt(p.takerPays)} USD₮` : "—"}</dd>
-        <dt className="muted">of which fee</dt>
-        <dd className="text-right">{p ? `${formatUsdt(p.feeAmount)} USD₮` : "—"}</dd>
-        <dt className="muted">Rate (all-in)</dt>
-        <dd className="text-right">{p ? `${formatRateWad(p.rateWad)} ${a.token} per USD₮` : "—"}</dd>
-        <dt className="muted">Obligation ceiling</dt>
-        <dd className="text-right">{formatUsdt(a.maxUsdt)} USD₮</dd>
-      </dl>
-      {p && <p className="muted text-xs">Preview fetched {formatIct(p.at)} (indicative, not a firm quote).</p>}
+      <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-950/60">
+        <p className="muted text-xs">Recipient gets</p>
+        <p className="text-2xl font-semibold tracking-tight">
+          {formatBase(a.amountLocal, a.decimals)} <span className="muted text-base font-normal">{a.token}</span>
+        </p>
+        <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
+          <dt className="muted">Preview cost</dt>
+          <dd className="text-right font-medium tabular-nums">{p ? `${formatUsdt(p.takerPays)} USD₮` : "—"}</dd>
+          <dt className="muted">of which fee</dt>
+          <dd className="text-right tabular-nums">{p ? `${formatUsdt(p.feeAmount)} USD₮` : "—"}</dd>
+          <dt className="muted">Rate (all-in)</dt>
+          <dd className="text-right tabular-nums">{p ? `${formatRateWad(p.rateWad)} ${a.token} / USD₮` : "—"}</dd>
+          <dt className="muted">Obligation ceiling</dt>
+          <dd className="text-right tabular-nums">{formatUsdt(a.maxUsdt)} USD₮</dd>
+        </dl>
+        {usedPct !== null && (
+          <div className="mt-3 space-y-1">
+            <Meter pct={usedPct} label="Preview cost as a share of the ceiling" neutral />
+            <p className="muted text-xs">Preview uses {usedPct}% of the ceiling.</p>
+          </div>
+        )}
+        {p && <p className="muted mt-2 text-xs">Price fetched {formatIct(p.at)}. Indicative, not a firm quote.</p>}
+      </div>
 
-      <label className="block text-sm">
-        Your max USD₮ cost
+      <div>
+        <label className="label" htmlFor={`max-${a.id}`}>
+          Your max USD₮ cost
+        </label>
         <div className="mt-1 flex gap-2">
-          <input className="input" inputMode="decimal" value={max} onChange={(e) => setMax(e.target.value)} aria-label="Approved max USD₮" />
-          <span className="self-center text-sm">USD₮</span>
+          <div className="relative flex-1">
+            <input id={`max-${a.id}`} className="input pr-16" inputMode="decimal" value={max} onChange={(e) => setMax(e.target.value)} aria-label="Approved max USD₮" />
+            <span className="muted pointer-events-none absolute right-3 top-2 text-sm">USD₮</span>
+          </div>
         </div>
-        <span className="muted mt-1 block text-xs">
-          Suggested: preview + tolerance{a.suggestedMaxUsdt ? ` = ${formatUsdt(a.suggestedMaxUsdt)} USD₮` : ""}. Cannot exceed {formatUsdt(a.maxUsdt)} USD₮.
-        </span>
-      </label>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {a.suggestedMaxUsdt && (
+            <button type="button" className="chip border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-200" onClick={() => setMax(fromBase(BigInt(a.suggestedMaxUsdt!), 6))}>
+              Suggested {formatUsdt(a.suggestedMaxUsdt)}
+            </button>
+          )}
+          <button type="button" className="chip border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" onClick={() => setMax(fromBase(BigInt(a.maxUsdt), 6))}>
+            Ceiling {formatUsdt(a.maxUsdt)}
+          </button>
+        </div>
+        <span className="help">Suggested = preview + tolerance. Cannot exceed the obligation ceiling.</span>
+        {overCeiling && <span className="help text-red-600 dark:text-red-400">Above the ceiling of {formatUsdt(a.maxUsdt)} USD₮: the server will refuse it.</span>}
+        {belowPreview && <span className="help text-amber-700 dark:text-amber-400">Below the preview cost: the payout will likely wait until the price drops under your max.</span>}
+      </div>
       <p className="text-xs">The firm price is fetched at execution and must be ≤ your max.</p>
       <ErrorBox error={error} />
       <div className="flex gap-2">
-        <button className="btn-primary flex-1" disabled={busy !== null} onClick={() => act("approve")}>
+        <button className="btn-primary flex-1" disabled={busy !== null || overCeiling} onClick={() => act("approve")}>
+          <Icon name="check" className="h-4 w-4" />
           {busy === "approve" ? "Approving…" : "Approve"}
         </button>
-        <button className="btn-danger" disabled={busy !== null} onClick={() => act("reject")}>
-          {busy === "reject" ? "Rejecting…" : "Reject"}
+        <button className="btn-danger" disabled={busy !== null} onClick={() => setConfirmReject(true)}>
+          Reject
         </button>
       </div>
+      {confirmReject && (
+        <Dialog
+          title={`Reject payout #${a.id}?`}
+          onClose={() => setConfirmReject(false)}
+          footer={
+            <>
+              <button className="btn" onClick={() => setConfirmReject(false)} disabled={busy !== null}>
+                Keep it
+              </button>
+              <button className="btn-danger" onClick={() => void act("reject")} disabled={busy !== null}>
+                {busy === "reject" ? "Rejecting…" : "Yes, reject and cancel"}
+              </button>
+            </>
+          }
+        >
+          <p>
+            {a.recipient.name} will <strong>not</strong> be paid {formatBase(a.amountLocal, a.decimals)} {a.token} for this obligation. It is cancelled and recorded in the audit log.
+          </p>
+        </Dialog>
+      )}
     </div>
   );
 }

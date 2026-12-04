@@ -2,6 +2,7 @@
 // Admin password gate. The password lives only in this React state: a reload asks again.
 import { createContext, useCallback, useContext, useState, type FormEvent, type ReactNode } from "react";
 import { apiFetch, ApiError, API_BASE } from "@/lib/api";
+import { Logo } from "./icons";
 
 interface AuthCtx {
   password: string;
@@ -54,13 +55,17 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   if (password === null) {
     return (
-      <div className="mx-auto mt-16 max-w-sm px-4">
-        <form onSubmit={submit} className="card space-y-4">
-          <div>
-            <h1 className="text-lg font-semibold">PayLadder owner console</h1>
-            <p className="muted mt-1 text-sm">Server: {API_BASE}</p>
+      <div className="mx-auto mt-20 max-w-sm px-4">
+        <form onSubmit={submit} className="card space-y-5 p-6 shadow-lg">
+          <div className="flex items-center gap-3">
+            <Logo className="h-10 w-10" />
+            <div>
+              <h1 className="text-lg font-semibold tracking-tight">PayLadder</h1>
+              <p className="muted text-sm">Owner console</p>
+            </div>
           </div>
-          <label className="block text-sm">
+          <p className="muted text-sm">Pay people in their local stablecoin from one USD₮ wallet, with a price ceiling you approve.</p>
+          <label className="label">
             Admin password
             <input
               type="password"
@@ -75,7 +80,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
           <button className="btn-primary w-full" disabled={busy || draft.length === 0}>
             {busy ? "Checking…" : "Sign in"}
           </button>
-          <p className="muted text-xs">Kept in memory only. Reloading the page signs you out.</p>
+          <p className="muted text-xs">
+            Kept in memory only: reloading the page signs you out. Server: <span className="mono">{API_BASE}</span>
+          </p>
         </form>
       </div>
     );

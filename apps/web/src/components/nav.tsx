@@ -1,41 +1,77 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import { useApi } from "./auth";
+import { Icon, Logo, type IconName } from "./icons";
 
-const LINKS = [
-  { href: "/", label: "Dashboard" },
-  { href: "/recipients", label: "Recipients" },
-  { href: "/obligations", label: "Obligations" },
-  { href: "/approvals", label: "Approvals" },
-  { href: "/audit", label: "Audit log" },
+const LINKS: { href: string; label: string; icon: IconName }[] = [
+  { href: "/", label: "Dashboard", icon: "home" },
+  { href: "/recipients", label: "Recipients", icon: "users" },
+  { href: "/obligations", label: "Obligations", icon: "list" },
+  { href: "/approvals", label: "Approvals", icon: "checkCircle" },
+  { href: "/audit", label: "Audit log", icon: "log" },
 ];
+
+/** How many payouts wait for the owner: shown on the Approvals tab so it is seen from every page. */
+function usePendingApprovals(path: string) {
+  const { call } = useApi();
+  const [n, setN] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    const load = () =>
+      call<{ items: unknown[] }>("/approvals")
+        .then((r) => live && setN(r.items.length))
+        .catch(() => live && setN(null));
+    void load();
+    const t = setInterval(load, 30_000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [call, path]);
+  return n;
+}
 
 export function Nav() {
   const path = usePathname();
   const { signOut } = useApi();
+  const pending = usePendingApprovals(path);
   return (
-    <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
-      <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3">
-        <span className="shrink-0 font-semibold">PayLadder</span>
-        <nav className="flex flex-1 gap-1 overflow-x-auto text-sm">
+    <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/80 backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/80">
+      <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
+        <Link href="/" className="flex shrink-0 items-center gap-2 font-semibold tracking-tight">
+          <Logo />
+          <span className="hidden sm:inline">PayLadder</span>
+        </Link>
+        <nav className="flex flex-1 gap-1 overflow-x-auto text-sm" aria-label="Main">
           {LINKS.map((l) => {
             const active = l.href === "/" ? path === "/" : path.startsWith(l.href);
             return (
               <Link
                 key={l.href}
                 href={l.href}
-                className={`whitespace-nowrap rounded-md px-3 py-1.5 ${
-                  active ? "bg-slate-200 font-medium dark:bg-slate-800" : "hover:bg-slate-100 dark:hover:bg-slate-900"
+                aria-current={active ? "page" : undefined}
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 transition ${
+                  active
+                    ? "bg-indigo-50 font-medium text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-900 dark:hover:text-white"
                 }`}
               >
-                {l.label}
+                <Icon name={l.icon} className="h-4 w-4" />
+                <span className="hidden md:inline">{l.label}</span>
+                {l.href === "/approvals" && pending !== null && pending > 0 && (
+                  <span className="rounded-full bg-amber-500 px-1.5 text-[11px] font-semibold leading-5 text-white" aria-label={`${pending} waiting`}>
+                    {pending}
+                  </span>
+                )}
               </Link>
             );
           })}
         </nav>
-        <button className="btn shrink-0 px-2 py-1 text-xs" onClick={signOut}>
-          Sign out
+        <button className="btn-ghost shrink-0" onClick={signOut} title="Sign out">
+          <Icon name="logout" className="h-4 w-4" />
+          <span className="hidden sm:inline">Sign out</span>
         </button>
       </div>
     </header>

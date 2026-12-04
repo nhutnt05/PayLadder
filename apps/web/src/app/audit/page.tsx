@@ -1,7 +1,8 @@
 "use client";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useApi } from "@/components/auth";
-import { Badge, ErrorBox, errorText, PageTitle, useLoad } from "@/components/ui";
+import { Icon } from "@/components/icons";
+import { Badge, EmptyState, ErrorBox, errorText, PageTitle, useLoad } from "@/components/ui";
 import { TOKEN_DECIMALS, type AuditEvent, type Obligation } from "@/lib/api";
 import { celoscanTx, formatBase, formatIct, formatUtc, LOCAL_KEYS, USDT_KEYS } from "@/lib/format";
 
@@ -25,6 +26,8 @@ export default function AuditPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
+  const [q, setQ] = useState("");
+  const [onlyMoney, setOnlyMoney] = useState(false);
   const obligations = useLoad<{ items: Obligation[] }>("/obligations");
 
   const tokenOf = useMemo(() => {
@@ -32,6 +35,16 @@ export default function AuditPage() {
     for (const o of obligations.data?.items ?? []) m.set(String(o.id), o.token);
     return m;
   }, [obligations.data]);
+
+  // Client-side filter over what is loaded: action, actor, ref, tx hash; or only events that moved money.
+  const shown = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return events.filter((e) => {
+      if (onlyMoney && !["PAID", "SKIPPED_DRY_RUN", "OBLIGATION_FAILED"].includes(e.action) && !e.txHash) return false;
+      if (!needle) return true;
+      return [e.action, e.actor, e.refType ?? "", e.refId ?? "", e.txHash ?? "", String(e.id)].some((x) => x.toLowerCase().includes(needle));
+    });
+  }, [events, q, onlyMoney]);
 
   async function load(before: number | null) {
     setLoading(true);
@@ -66,17 +79,30 @@ export default function AuditPage() {
 
   return (
     <>
-      <PageTitle title="Audit log">
+      <PageTitle title="Audit log" subtitle="Every action by you and the agent, append-only. Claim tokens and secrets are redacted by the server. Click a row for its full record.">
         <button className="btn" onClick={() => void load(null)} disabled={loading}>
-          Refresh
+          <Icon name="refresh" className="h-4 w-4" /> Refresh
         </button>
         <button className="btn-primary" onClick={exportJson}>
-          Export JSON
+          <Icon name="download" className="h-4 w-4" /> Export JSON
         </button>
       </PageTitle>
-      <p className="muted mb-4 text-sm">Append-only. Claim tokens and secrets are redacted by the server.</p>
       <ErrorBox error={error} />
-      <div className="card overflow-x-auto p-0">
+      <div className="card overflow-hidden p-0">
+        <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-3 dark:border-slate-800">
+          <label className="relative w-full max-w-xs">
+            <Icon name="search" className="muted pointer-events-none absolute left-3 top-2.5 h-4 w-4" />
+            <input className="input pl-9" placeholder="Filter: action, obligation id, tx hash" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filter audit events" />
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="h-4 w-4 accent-indigo-600" checked={onlyMoney} onChange={(e) => setOnlyMoney(e.target.checked)} />
+            Only payouts and transactions
+          </label>
+          <span className="muted ml-auto text-xs">
+            {shown.length} of {events.length} loaded
+          </span>
+        </div>
+        <div className="overflow-x-auto">
         <table className="table">
           <thead>
             <tr>
@@ -89,14 +115,14 @@ export default function AuditPage() {
             </tr>
           </thead>
           <tbody>
-            {events.map((e) => {
+            {shown.map((e) => {
               const local = e.refType === "Obligation" ? tokenOf.get(e.refId ?? "") : undefined;
               const symbol = typeof e.data["token"] === "string" ? (e.data["token"] as string) : local;
               const tx = (typeof e.data["txHash"] === "string" ? (e.data["txHash"] as string) : null) ?? e.txHash;
               const tag = e.data["tagVerified"];
               return (
                 <Fragment key={e.id}>
-                  <tr className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" onClick={() => setOpen(open === e.id ? null : e.id)}>
+                  <tr className="cursor-pointer" onClick={() => setOpen(open === e.id ? null : e.id)}>
                     <td className="mono">{e.id}</td>
                     <td className="whitespace-nowrap text-xs">
                       {formatIct(e.ts)}
@@ -140,7 +166,9 @@ export default function AuditPage() {
             })}
           </tbody>
         </table>
-        {events.length === 0 && !loading && <p className="muted py-6 text-center text-sm">No events.</p>}
+        </div>
+        {events.length === 0 && !loading && <EmptyState icon="log" title="No events yet">Everything you and the agent do is recorded here.</EmptyState>}
+        {events.length > 0 && shown.length === 0 && <p className="muted py-8 text-center text-sm">No loaded event matches. Load older events or clear the filter.</p>}
       </div>
       {next !== null && (
         <div className="mt-4 text-center">

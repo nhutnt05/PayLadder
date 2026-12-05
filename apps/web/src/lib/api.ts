@@ -2,7 +2,7 @@
 // needs no sign-in and marks its requests with "x-payladder-local: 1"; otherwise it signs in with the owner's
 // wallet (SIWE, see components/auth.tsx) and sends the session token as "Authorization: Bearer".
 
-export const API_BASE = (process.env["NEXT_PUBLIC_API_URL"] ?? "http://127.0.0.1:8787").replace(/\/$/, "");
+export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8787").replace(/\/$/, "");
 
 export class ApiError extends Error {
   constructor(
@@ -205,6 +205,21 @@ export interface WalletPayment {
   createdAt: string;
   updatedAt: string;
   confirmedAt: string | null;
+}
+
+export interface ReviewCheck {
+  id: string;
+  label: string;
+  status: "pass" | "warn" | "fail";
+  detail: string;
+}
+/** POST /payments/preview: what the policy check will decide for a draft, explained. */
+export interface PaymentReview {
+  decision: "ready" | "needs_approval" | "blocked";
+  summary: string;
+  checks: ReviewCheck[];
+  signals: ReviewCheck[];
+  method: "rules";
 }
 
 export interface SignCheck {

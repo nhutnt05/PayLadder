@@ -38,4 +38,29 @@ describe("browser wallet helpers", () => {
     const provider = { request: async () => Promise.reject(Object.assign(new Error("User rejected"), { code: 4001 })) } as unknown as EIP1193Provider;
     await expect(switchToCelo(provider)).rejects.toMatchObject({ code: 4001 });
   });
+
+  it("on Celo it asks the wallet for exactly one tagged ERC-20 transfer: to = token, no native value", async () => {
+    const calls: { method: string; params?: unknown }[] = [];
+    const HASH = `0x${"ab".repeat(32)}`;
+    const provider = {
+      request: async ({ method, params }: { method: string; params?: unknown }) => {
+        calls.push({ method, params });
+        if (method === "eth_chainId") return "0xa4ec";
+        if (method === "eth_sendTransaction") return HASH;
+        return null;
+      },
+    } as unknown as EIP1193Provider;
+    const TOKEN: Address = "0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e";
+    const FROM: Address = "0x00000000000000000000000000000000000a11ce"; // wallets return lowercase addresses
+    const hash = await sendTaggedTokenTransfer({ provider, account: FROM, token: TOKEN, to: TO, amount: 1_500_000n, attributionCode: "celo_x" });
+    expect(hash).toBe(HASH);
+    const sends = calls.filter((c) => c.method === "eth_sendTransaction");
+    expect(sends).toHaveLength(1);
+    const tx = (sends[0]!.params as Record<string, string>[])[0]!;
+    expect(tx.to?.toLowerCase()).toBe(TOKEN.toLowerCase());
+    expect(tx.from?.toLowerCase()).toBe(FROM.toLowerCase());
+    expect(tx.value === undefined || BigInt(tx.value) === 0n).toBe(true);
+    expect(tx.data).toBe(taggedTransferData(TO, 1_500_000n, "celo_x"));
+    expect(decodeFunctionData({ abi: erc20Abi, data: taggedTransferData(TO, 1_500_000n, null) }).args).toEqual([TO, 1_500_000n]);
+  });
 });

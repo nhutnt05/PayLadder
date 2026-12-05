@@ -129,6 +129,36 @@ describe("wallet payments API", () => {
     expect((await get(`/payments/${b.id}`)).json().status).toBe("AWAITING_SIGNATURE");
   });
 
+  it("preview explains the decision, matches enforcement and writes nothing", async () => {
+    const r = await usdtRecipient();
+    const ok = (await post("/payments/preview", { toAddress: r.address, token: "USDT", amount: "5" })).json();
+    expect(ok).toMatchObject({ decision: "ready", method: "rules" });
+    expect(ok.checks.map((c: { id: string; status: string }) => `${c.id}:${c.status}`)).toEqual(["paused:pass", "allowlist:pass", "per-payment:pass", "daily:pass"]);
+    expect(ok.signals.map((x: { id: string }) => x.id)).toContain("first");
+
+    const big = (await post("/payments/preview", { toAddress: r.address, token: "USDT", amount: "25" })).json();
+    expect(big.decision).toBe("needs_approval");
+    expect(big.checks.find((c: { id: string }) => c.id === "per-payment").status).toBe("warn");
+
+    const stranger = (await post("/payments/preview", { toAddress: "0x000000000000000000000000000000000000dEaD", token: "USDT", amount: "1" })).json();
+    expect(stranger.decision).toBe("blocked");
+    // The same draft is refused by the real create call: the review cannot disagree with enforcement.
+    expect((await post("/payments", { toAddress: "0x000000000000000000000000000000000000dEaD", token: "USDT", amount: "1" })).statusCode).toBe(400);
+
+    expect((await get("/payments")).json().items).toHaveLength(0);
+    expect((await post("/payments/preview", { toAddress: "0x12", token: "USDT", amount: "1" })).statusCode).toBe(400);
+  });
+
+  it("refuses payments and policy changes without owner credentials", async () => {
+    const r = await usdtRecipient();
+    const anon = (method: "GET" | "POST" | "PUT", url: string, payload?: Record<string, unknown>) => ctx.app.inject({ method, url: `/api/v1${url}`, ...(payload ? { payload } : {}) });
+    expect((await anon("POST", "/payments", { toAddress: r.address, token: "USDT", amount: "1" })).statusCode).toBe(401);
+    expect((await anon("POST", "/payments/preview", { toAddress: r.address, token: "USDT", amount: "1" })).statusCode).toBe(401);
+    expect((await anon("GET", "/payments")).statusCode).toBe(401);
+    expect((await anon("PUT", "/settings", { paused: true })).statusCode).toBe(401);
+    expect((await get("/settings")).json().paused).toBe(false);
+  });
+
   it("a failed receipt ends FAILED with an understandable reason", async () => {
     const r = await usdtRecipient();
     const p = (await post("/payments", { toAddress: r.address, token: "USDT", amount: "1" })).json();

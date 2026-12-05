@@ -18,6 +18,7 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
     title: "Overview",
     items: [
       { href: "/console", label: "Dashboard", icon: "home" },
+      { href: "/wallet", label: "Wallet", icon: "wallet" },
       { href: "/transactions", label: "Transactions", icon: "list" },
       { href: "/assistant", label: "AI Assistant", icon: "bot" },
     ],

@@ -11,6 +11,7 @@
 //   - Balances are read from a public Celo mainnet RPC (packages/chain/wallet), not from the wallet.
 // WalletConnect is not configured in this project, so it is not offered.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { CELO_RPC_URL } from "@/lib/chainConfig";
 import { formatBase, shortAddress } from "@/lib/format";
 import { Icon } from "./icons";
 import { CopyButton, useToast } from "./ui";
@@ -84,7 +85,12 @@ export function walletErrorText(e: unknown): string {
   if (code === 4900 || code === 4901) return "The wallet is not connected to a network. Open it and select Celo.";
   if (code === 4902) return "Your wallet does not know the Celo network yet. Approve adding it, then try again.";
   if (err?.name === "WrongNetworkError") return err.message ?? "Switch your wallet to Celo and try again.";
-  if (/insufficient funds/i.test(err?.message ?? "")) return "Not enough CELO in this wallet to pay the network fee, or not enough of the token for the amount.";
+  const msg = `${err?.shortMessage ?? ""} ${err?.message ?? ""}`;
+  if (/insufficient funds|exceeds balance|gas required exceeds/i.test(msg)) return "Not enough funds: the wallet needs enough of the token for the amount and some CELO for the network fee.";
+  if (/transfer amount exceeds balance|ERC20: transfer amount/i.test(msg)) return "The wallet does not hold enough of this token for the amount.";
+  if (/execution reverted|reverted/i.test(msg)) return "The network would reject this transfer (the token contract refused it). Nothing was sent. Check the balance and the recipient.";
+  if (/timed? ?out|timeout|took too long/i.test(msg)) return "The network did not answer in time. Check your connection and try again; if a transaction was sent, use “Check status”.";
+  if (/failed to fetch|network error|HTTP request failed|fetch failed/i.test(msg)) return "Could not reach the Celo network. Check your internet connection and try again.";
   return err?.shortMessage ?? err?.message ?? String(e);
 }
 
@@ -187,7 +193,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setBalancesLoading(true);
     try {
       const { readWalletBalances } = await walletLib();
-      const b = await readWalletBalances(address);
+      const b = await readWalletBalances(address, CELO_RPC_URL);
       setBalances({ ...b, at: Date.now() });
       setBalancesError(null);
     } catch (e) {

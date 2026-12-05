@@ -62,6 +62,8 @@ export default function AuditPage() {
   }
   useEffect(() => {
     void load(null);
+    // Load the first page once on mount; later pages are loaded on demand.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const [exporting, setExporting] = useState(false);

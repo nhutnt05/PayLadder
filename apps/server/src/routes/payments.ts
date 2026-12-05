@@ -18,6 +18,7 @@ import type { AppDeps } from "../app.js";
 import { tokenDecimals, USDT_DECIMALS } from "../domain.js";
 import { conflict, HttpError, notFound } from "../errors.js";
 import { evaluatePayment } from "../payments/policy.js";
+import { reviewDraft } from "../payments/review.js";
 import { decimalAmount, evmAddress, idParam, tokenSymbol, toPositiveBase } from "../validation.js";
 import { getOrCreateSettings } from "./settings.js";
 
@@ -93,8 +94,8 @@ export const paymentRoutes =
 
     app.get("/payments/:id", async (req) => paymentDto(await load(idParam.parse(req.params).id)));
 
-    app.post("/payments", async (req, reply) => {
-      const body = paymentCreate.parse(req.body);
+    /** Facts the policy needs for a draft, read fresh from the database (shared by preview and create). */
+    const assess = async (body: z.infer<typeof paymentCreate>) => {
       const decimals = body.token === "USDT" ? USDT_DECIMALS : tokenDecimals(body.token);
       const amount = toPositiveBase(body.amount, decimals, "amount");
       const s = await getOrCreateSettings(prisma);
@@ -106,6 +107,7 @@ export const paymentRoutes =
         where: { token: "USDT", status: { in: ["PROCESSING", "CONFIRMED"] }, createdAt: { gte: utcDayStart(deps.now()) } },
         select: { amount: true },
       });
+      const spentTodayUsdt = today.reduce((sum, r) => sum + BigInt(r.amount), 0n);
       const decision = evaluatePayment({
         paused: s.paused,
         allowlistOnly: s.allowlistOnly,
@@ -115,8 +117,22 @@ export const paymentRoutes =
         token: body.token,
         amount: BigInt(amount),
         savedRecipient: recipient !== null,
-        spentTodayUsdt: today.reduce((sum, r) => sum + BigInt(r.amount), 0n),
+        spentTodayUsdt,
       });
+      return { s, amount, decimals, toAddress, recipient, spentTodayUsdt, decision };
+    };
+
+    // AI review of a draft: the same policy decision as POST /payments, explained check by check, plus
+    // anomaly signals. Writes nothing and authorises nothing: creating and signing are separate steps.
+    app.post("/payments/preview", async (req) => {
+      const body = paymentCreate.parse(req.body);
+      const a = await assess(body);
+      return reviewDraft(prisma, { ...a, token: body.token });
+    });
+
+    app.post("/payments", async (req, reply) => {
+      const body = paymentCreate.parse(req.body);
+      const { s, amount, toAddress, recipient, decision } = await assess(body);
       if (decision.blocked) throw new HttpError(s.paused ? 409 : 400, "policy_blocked", decision.blocked);
       const status = decision.needsApproval.length ? "PENDING_APPROVAL" : "AWAITING_SIGNATURE";
       const created = await prisma.$transaction(async (tx) => {

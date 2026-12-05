@@ -50,14 +50,16 @@ export default function Dashboard() {
   const now = useNow();
   const [busy, setBusy] = useState(false);
 
+  const reloadTx = tx.reload;
+  const reloadObligations = obligations.reload;
   useEffect(() => {
     const t = setInterval(() => {
       void reload();
-      void tx.reload();
-      void obligations.reload();
+      void reloadTx();
+      void reloadObligations();
     }, 15_000);
     return () => clearInterval(t);
-  }, [reload, tx.reload, obligations.reload]);
+  }, [reload, reloadTx, reloadObligations]);
 
   async function tick() {
     setBusy(true);
@@ -87,7 +89,7 @@ export default function Dashboard() {
     }
   }
 
-  const rows = tx.data?.items ?? [];
+  const rows = useMemo(() => tx.data?.items ?? [], [tx.data]);
   const k = useMemo(
     () => ({
       total: rows.length,
@@ -304,8 +306,10 @@ function Legend() {
 const DAY = 86_400_000;
 function ActivityChart({ rows, now }: { rows: TransactionRow[]; now: number }) {
   const [hover, setHover] = useState<number | null>(null);
+  // Recompute when the UTC day changes, not on every clock tick.
+  const dayKey = Math.floor(now / DAY);
   const days = useMemo(() => {
-    const today = Math.floor(now / DAY) * DAY;
+    const today = dayKey * DAY;
     const out = Array.from({ length: 14 }, (_, i) => ({ start: today - (13 - i) * DAY, confirmed: 0, other: 0, failed: 0 }));
     for (const r of rows) {
       const t = Date.parse(r.date);
@@ -317,8 +321,7 @@ function ActivityChart({ rows, now }: { rows: TransactionRow[]; now: number }) {
       else if (r.status !== "REJECTED") d.other++;
     }
     return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, Math.floor(now / DAY)]);
+  }, [rows, dayKey]);
   const max = Math.max(1, ...days.map((d) => d.confirmed + d.other + d.failed));
   const total = days.reduce((n, d) => n + d.confirmed + d.other + d.failed, 0);
   const W = 560;

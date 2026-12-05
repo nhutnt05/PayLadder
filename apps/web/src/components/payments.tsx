@@ -9,6 +9,7 @@
 // mined receipt and finds the exact ERC-20 Transfer (token, from, to, amount).
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { SignCheck, WalletPayment } from "@/lib/api";
+import { CELO_RPC_URL } from "@/lib/chainConfig";
 import { formatBase, shortAddress } from "@/lib/format";
 import { useApi } from "./auth";
 import { Icon } from "./icons";
@@ -29,10 +30,11 @@ const readUnrecorded = (): Unrecorded => {
 };
 const writeUnrecorded = (u: Unrecorded) => localStorage.setItem(PENDING_STORE, JSON.stringify(u));
 
-export type Stage = "checking" | "switching" | "wallet" | "recording" | "mining" | "verifying";
+export type Stage = "checking" | "switching" | "balance" | "wallet" | "recording" | "mining" | "verifying";
 export const STAGE_TEXT: Record<Stage, string> = {
   checking: "Checking the payment against your policies…",
   switching: "Asking your wallet to switch to Celo…",
+  balance: "Checking your balance and network fee…",
   wallet: "Confirm the transfer in your wallet…",
   recording: "Recording the transaction hash…",
   mining: "Waiting for the transaction to be mined on Celo…",
@@ -61,7 +63,7 @@ export function usePaymentRunner(onUpdate: (p: WalletPayment) => void) {
       if (hash) {
         try {
           const { waitForPaymentReceipt } = await walletLib();
-          await waitForPaymentReceipt(hash, undefined, 120_000);
+          await waitForPaymentReceipt(hash, CELO_RPC_URL, 120_000);
         } catch {
           /* timeout or RPC hiccup: the server check below decides */
         }
@@ -99,9 +101,19 @@ export function usePaymentRunner(onUpdate: (p: WalletPayment) => void) {
         }
         setBusy({ id: p.id, stage: "checking" });
         const chk = await call<SignCheck>(`/payments/${p.id}/sign-check`, { method: "POST" });
-        const { sendTaggedTokenTransfer } = await walletLib();
-        setBusy({ id: p.id, stage: "wallet" });
+        const { sendTaggedTokenTransfer, readWalletBalances } = await walletLib();
         const from = wallet.address;
+        // Fresh balances before the wallet prompt: a payment that cannot succeed never asks for a signature.
+        setBusy({ id: p.id, stage: "balance" });
+        const bal = await readWalletBalances(from, CELO_RPC_URL).catch(() => null);
+        if (bal) {
+          const have = bal.tokens.find((t) => t.symbol === p.token)?.balance;
+          if (have !== undefined && have < BigInt(chk.amount)) {
+            throw new Error(`Not enough ${p.token === "USDT" ? "USD₮" : p.token}: this wallet holds ${formatBase(have, p.decimals, 6)} and the payment needs ${formatBase(chk.amount, p.decimals, 6)}.`);
+          }
+          if (bal.native === 0n) throw new Error("This wallet has no CELO to pay the network fee. Add a little CELO and try again.");
+        }
+        setBusy({ id: p.id, stage: "wallet" });
         const hash = await sendTaggedTokenTransfer({
           provider: asViemProvider(wallet.provider),
           account: from,

@@ -3,13 +3,14 @@
 // Draft (this form) → Review → server policy check → Pending approval or Awaiting signature → the wallet
 // signs and broadcasts → Processing → Confirmed / Failed after the server reads the mined receipt.
 import { toBase } from "@payladder/core";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useApi } from "@/components/auth";
 import { Icon } from "@/components/icons";
 import { PaymentActions, PaymentStatus, PaymentTimeline, paymentAmount, usePaymentRunner } from "@/components/payments";
 import { Dialog, EmptyState, ErrorBox, errorText, PageTitle, Skeleton, useLoad, useToast } from "@/components/ui";
 import { tokenBalance, useWallet, WalletRequirement } from "@/components/wallet";
-import { TOKEN_DECIMALS, type Recipient, type Settings, type WalletPayment } from "@/lib/api";
+import { TOKEN_DECIMALS, type PaymentReview, type Recipient, type Settings, type WalletPayment } from "@/lib/api";
 import { formatBase, formatIct, shortAddress } from "@/lib/format";
 
 const TOKENS = ["USDT", "cNGN", "IDRX", "wARS", "wBRL", "wMXN", "wCOP"] as const;
@@ -60,6 +61,8 @@ export default function PaymentsPage() {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [filter, setFilter] = useState<"open" | "all">("open");
+  const [preview, setPreview] = useState<PaymentReview | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
 
   useEffect(() => {
     if (list.data) setItems(list.data.items);
@@ -88,6 +91,24 @@ export default function PaymentsPage() {
     const r = saved.find((x) => String(x.id) === id);
     setDraft((d) => ({ ...d, recipientId: id, ...(r ? { toAddress: r.address, token: r.token in TOKEN_DECIMALS ? r.token : d.token } : {}) }));
   }
+
+  // AI review: the server explains what its policy check will decide for this draft (nothing is saved).
+  useEffect(() => {
+    if (!review) return;
+    let live = true;
+    setPreview(null);
+    setPreviewError(null);
+    call<PaymentReview>("/payments/preview", {
+      method: "POST",
+      body: { toAddress: draft.toAddress.trim(), token: draft.token, amount: draft.amount.trim(), ...(draft.memo.trim() ? { memo: draft.memo.trim() } : {}) },
+    })
+      .then((r) => live && setPreview(r))
+      .catch((e) => live && setPreviewError(errorText(e)));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [review]);
 
   async function create() {
     if (!valid || creating) return;
@@ -255,7 +276,10 @@ export default function PaymentsPage() {
                           <PaymentStatus p={p} />
                         </p>
                         <p className="mt-0.5 text-sm text-slate-600">
-                          #{p.id} · to {p.recipient?.name ?? <span className="mono">{shortAddress(p.toAddress)}</span>} · {formatIct(p.createdAt)}
+                          <Link href={`/payments/${p.id}`} className="link">
+                            #{p.id}
+                          </Link>{" "}
+                          · to {p.recipient?.name ?? <span className="mono">{shortAddress(p.toAddress)}</span>} · {formatIct(p.createdAt)}
                         </p>
                         {p.memo && <p className="mt-0.5 text-xs text-slate-500">{p.memo}</p>}
                       </div>
@@ -298,8 +322,8 @@ export default function PaymentsPage() {
               <button className="btn" onClick={() => setReview(false)} disabled={creating}>
                 Edit
               </button>
-              <button className="btn-primary" onClick={() => void create()} disabled={creating}>
-                {creating ? "Creating…" : "Create payment"}
+              <button className="btn-primary" onClick={() => void create()} disabled={creating || preview?.decision === "blocked"} title={preview?.decision === "blocked" ? "A policy refuses this payment" : undefined}>
+                {creating ? "Creating…" : preview?.decision === "needs_approval" ? "Create and request approval" : "Create payment"}
               </button>
             </>
           }
@@ -330,18 +354,44 @@ export default function PaymentsPage() {
               </div>
             )}
           </dl>
-          {policyHints.length > 0 && (
-            <ul className="mt-3 space-y-1 text-xs text-amber-800">
-              {policyHints.map((h) => (
-                <li key={h}>• {h}</li>
-              ))}
-            </ul>
-          )}
+          <AiReview preview={preview} error={previewError} />
           {overBalance && <p className="mt-3 text-xs font-medium text-red-700">This is more than the {tokenLabel(draft.token)} balance of the connected wallet. The transfer would fail when signed.</p>}
           <p className="mt-3 text-xs text-slate-500">Creating the payment runs the server&apos;s policy checks and records it. Nothing is sent until you sign it in your wallet.</p>
           <ErrorBox error={createError} />
         </Dialog>
       )}
+    </div>
+  );
+}
+
+const CHECK_STYLE = {
+  pass: { icon: "check", cls: "text-emerald-600" },
+  warn: { icon: "alert", cls: "text-amber-600" },
+  fail: { icon: "x", cls: "text-red-600" },
+} as const;
+
+/** The server's rule-based review of the draft: same decision the create call enforces. */
+function AiReview({ preview, error }: { preview: PaymentReview | null; error: string | null }) {
+  if (error) return <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">Review unavailable: {error}</p>;
+  if (!preview) return <div className="skeleton mt-3 h-24" aria-label="Reviewing the payment" />;
+  const tone = preview.decision === "blocked" ? "border-red-200 bg-red-50" : preview.decision === "needs_approval" ? "border-amber-200 bg-amber-50" : "border-emerald-200 bg-emerald-50";
+  return (
+    <div className={`mt-3 rounded-lg border p-3 ${tone}`}>
+      <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-600">
+        <Icon name="bot" className="h-3.5 w-3.5" /> AI review
+      </p>
+      <p className="mt-1 text-sm font-medium text-slate-900">{preview.summary}</p>
+      <ul className="mt-2 space-y-1">
+        {[...preview.checks, ...preview.signals].map((c) => (
+          <li key={c.id} className="flex gap-1.5 text-xs text-slate-700">
+            <Icon name={CHECK_STYLE[c.status].icon} className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${CHECK_STYLE[c.status].cls}`} />
+            <span>
+              <span className="font-medium">{c.label}:</span> {c.detail}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-[11px] text-slate-500">Rule-based checks by the server. The review never approves or sends anything.</p>
     </div>
   );
 }

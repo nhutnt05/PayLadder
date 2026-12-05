@@ -30,7 +30,7 @@ export default function TransactionsPage() {
   const [page, setPage] = useState(0);
   const [open, setOpen] = useState<TransactionRow | null>(null);
 
-  const rows = data?.items ?? [];
+  const rows = useMemo(() => data?.items ?? [], [data]);
   const statuses = useMemo(() => [...new Set(rows.map((r) => r.status))].sort(), [rows]);
   const tokens = useMemo(() => [...new Set(rows.map((r) => r.token))].sort(), [rows]);
 
@@ -276,8 +276,8 @@ export default function TransactionsPage() {
             ))}
           </dl>
           <div className="mt-4 flex flex-wrap justify-end gap-2">
-            <Link className="btn" href={open.kind === "wallet" ? "/payments" : "/obligations"}>
-              Open in {open.kind === "wallet" ? "Payments" : "Agent payouts"}
+            <Link className="btn" href={open.kind === "wallet" ? `/payments/${open.refId}` : "/obligations"}>
+              {open.kind === "wallet" ? "Open payment details" : "Open in Agent payouts"}
             </Link>
             {open.explorerUrl && (
               <a className="btn-primary" href={open.explorerUrl} target="_blank" rel="noreferrer">

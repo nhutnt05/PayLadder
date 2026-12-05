@@ -21,7 +21,8 @@ import {
   type SimulateOutcome,
 } from "@payladder/altana";
 import { DirectTxError, type DirectSender } from "@payladder/chain";
-import { decodeFunctionData, erc20Abi, getAddress, zeroAddress, type Address, type Hex } from "viem";
+import { getAddress, zeroAddress, type Address } from "viem";
+import { checkAgentCalls } from "./agentPolicy.js";
 
 export interface DirectPolicy {
   usdt: Address;
@@ -42,27 +43,10 @@ const FAR_FUTURE = new Date("9999-12-31T00:00:00.000Z");
 
 export function createDirectWallet(o: DirectWalletOptions): SessionWallet {
   const usdt = getAddress(o.policy.usdt);
-  const reactor = getAddress(o.policy.reactor);
-  const locals = new Set(o.policy.localTokens.map((a) => getAddress(a)));
 
-  /** Throws SessionWalletError when any call is outside the policy. Returns the USD₮ approved in the batch. */
+  /** Throws SessionWalletError when any call is outside the policy or over today's USD₮ cap. */
   async function check(calls: readonly SessionCall[]): Promise<void> {
-    if (calls.length === 0) throw new SessionWalletError("SESSION_NOT_ALLOWED", "direct policy: empty batch");
-    let approved = 0n;
-    for (const c of calls) {
-      const to = getAddress(c.to);
-      if (c.value && c.value > 0n) throw new SessionWalletError("SESSION_NOT_ALLOWED", `direct policy: native value to ${to} is not allowed`);
-      if (to === reactor) continue;
-      const fn = decodeErc20(c.data);
-      if (to === usdt && fn?.functionName === "approve") {
-        const [spender, amount] = fn.args as readonly [Address, bigint];
-        if (getAddress(spender) !== reactor) throw new SessionWalletError("SESSION_NOT_ALLOWED", `direct policy: USD₮ approve only to the reactor, not ${spender}`);
-        approved += amount;
-        continue;
-      }
-      if (locals.has(to) && fn?.functionName === "transfer") continue;
-      throw new SessionWalletError("SESSION_NOT_ALLOWED", `direct policy: ${fn?.functionName ?? "call"} on ${to} is not on the allowlist`);
-    }
+    const { usdtApproved: approved } = checkAgentCalls(calls, o.policy, "direct policy");
     if (approved > 0n) {
       const spent = (await o.spentToday()).get(usdt.toLowerCase()) ?? 0n;
       const left = o.policy.usdtDailyCap > spent ? o.policy.usdtDailyCap - spent : 0n;
@@ -116,15 +100,6 @@ export function createDirectWallet(o: DirectWalletOptions): SessionWallet {
       return { txHash: last!.txHash, callsId: last!.txHash, tagVerified: allTagged, codes: last!.codes, feeToken: zeroAddress, latencyMs };
     },
   };
-}
-
-function decodeErc20(data: Hex | undefined) {
-  if (!data) return undefined;
-  try {
-    return decodeFunctionData({ abi: erc20Abi, data });
-  } catch {
-    return undefined;
-  }
 }
 
 function toWalletError(e: unknown): SessionWalletError {

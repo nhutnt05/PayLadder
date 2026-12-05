@@ -55,13 +55,20 @@ export function attention(s: Status, nowMs: number): Attention[] {
       next: `Grant a new session with a later expiry. ${GRANT}`,
     });
   } else if (!sess && s.engine.kind === "off" && !agentOffByDesign(s.engine)) {
-    const noSession = /session/i.test(s.engine.disabledReason ?? s.sessionError ?? "");
+    const why = s.engine.disabledReason ?? s.sessionError ?? "";
+    const hosted = /AGENT_SESSION_JSON_B64/.test(why);
+    const mismatch = /Signer mismatch/.test(why);
+    const noSession = /session/i.test(why);
     out.push({
       key: "off",
       tone: "amber",
       title: "Engine off: payouts will not run",
       detail: `${s.engine.disabledReason ?? "not configured"}. Recipients and obligations can still be managed.`,
-      next: noSession
+      next: mismatch
+        ? "Nothing will be signed. Make ALTANA_WALLET_ADDRESS (and EXPECTED_AGENT_WALLET, if set) the registered agent wallet, then restart the server."
+        : hosted
+        ? "Wallet payments (Send payment) still work. To run agent payouts on this server, grant an Altana session on the owner machine and add it as the host secrets AGENT_SESSION_JSON_B64 and AGENT_SESSION_KEY (see docs/SIGNING.md), then restart."
+        : noSession
         ? `Wallet payments (Send payment) still work. To run the agent without the Altana session fee, set WALLET_MODE=direct in .env (the wallet's own key in .env.owner signs, limits checked off-chain; DRY_RUN stays on until you arm it) and restart the server. Or grant a session: ${GRANT}`
         : "Check ENGINE_MODE and the chain settings in .env, then restart the server.",
     });

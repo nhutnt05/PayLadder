@@ -16,7 +16,9 @@ import {
   createPayladderAltanaClient,
   DEFAULT_SESSION_JSON_PATH,
   DEFAULT_SESSION_KEY_PATH,
+  hasSessionSecrets,
   loadAgentSession,
+  loadAgentSessionFromSecrets,
   loadChainEnv,
   loadSafetyFlags,
   TOKENS,
@@ -180,16 +182,16 @@ export function resolveSessionPaths(env: Record<string, string | undefined>, bas
   };
 }
 
-/** Wires the real adapter from .env. Throws SessionLoadError when no valid session is on disk. */
+/** Wires the real adapter from the environment. Throws SessionLoadError when no valid session is found. */
 export function createAltanaSessionWallet(opts: CreateAltanaSessionWalletOptions = {}): AltanaSessionWallet {
   const network = opts.network ?? "mainnet";
   const source = opts.env ?? process.env;
   const env = loadChainEnv(source);
-  const { session } = loadAgentSession({
-    ...resolveSessionPaths(source, opts.baseDir ?? process.cwd()),
-    expectedWallet: env.ALTANA_WALLET_ADDRESS,
-    expectedNetwork: network,
-  });
+  // Hosted: the session comes from secret env vars (no files). Local: from .session/ files.
+  const check = { expectedWallet: env.ALTANA_WALLET_ADDRESS, expectedNetwork: network };
+  const { session } = hasSessionSecrets(source)
+    ? loadAgentSessionFromSecrets(source, check)
+    : loadAgentSession({ ...resolveSessionPaths(source, opts.baseDir ?? process.cwd()), ...check });
   return new AltanaSessionWallet({
     session,
     client: createPayladderAltanaClient(env, network),

@@ -1,10 +1,11 @@
-// Real engine dependencies from .env. The signing path stays in packages/chain (via the Altana
-// session wallet); this file only wires read clients and the Textile HTTP client.
+// Real engine dependencies from the environment. The signing path stays in packages/chain (via the Altana
+// session wallet, or direct mode on the owner's machine); this file wires read clients, the Textile HTTP
+// client, and the signing guard that every signer sits behind (signingGuard.ts, docs/SIGNING.md).
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseEnv } from "node:util";
 import { createAltanaSessionWallet, type SessionWallet } from "@payladder/altana";
-import { createDirectSender, createNetworkPublicClient, loadChainEnv, loadSafetyFlags, TOKENS, type ChainEnv } from "@payladder/chain";
+import { createDirectSender, createNetworkPublicClient, hasSessionSecrets, loadChainEnv, loadSafetyFlags, SESSION_SECRET_VARS, SessionLoadError, TOKENS, type ChainEnv } from "@payladder/chain";
 import { TextileFxProvider } from "@payladder/textile";
 import type { PrismaClient } from "@prisma/client";
 import { getAddress, isAddress, type Address, type Hex } from "viem";
@@ -16,6 +17,7 @@ import { Executor } from "./executor.js";
 import { createFakeEngine } from "./fakes.js";
 import type { EngineHandle } from "./handle.js";
 import { Scheduler } from "./scheduler.js";
+import { createSigningGuard, REGISTERED_AGENT_WALLET, SignerMismatchError } from "./signingGuard.js";
 
 /** LimitOrderReactor from the hackathon brief (docs/01 §7); same default as scripts/owner/policy.mainnet.ts. */
 export const DEFAULT_TEXTILE_REACTOR: Address = "0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3";
@@ -39,10 +41,25 @@ export function createEngineFromEnv(o: EngineEnvOptions): Executor {
   const mode = env["WALLET_MODE"] || "session";
   if (mode !== "session" && mode !== "direct") throw new Error('WALLET_MODE must be "session" or "direct"');
   const reactor = getAddress(reactorRaw);
-  const wallet: SessionWallet =
+  // The registered agent wallet is the only one allowed to sign, in every mode.
+  const expectedSigner = expectedAgentWallet(env, chainEnv);
+  if (mode === "session" && !isLoopbackHost(env["SERVER_HOST"] || "127.0.0.1") && !hasSessionSecrets(env)) {
+    // A hosted server never reads session files from a disk path: the session comes from secrets.
+    throw new SessionLoadError(`No agent session on this host: set ${SESSION_SECRET_VARS.json} and ${SESSION_SECRET_VARS.key} in the host's secret environment (docs/SIGNING.md)`);
+  }
+  const inner: SessionWallet =
     mode === "direct"
       ? directWalletFromEnv({ env, chainEnv, baseDir: o.baseDir, reactor, prisma: o.prisma })
       : createAltanaSessionWallet({ network: "mainnet", env, baseDir: o.baseDir });
+  const wallet = createSigningGuard({
+    inner,
+    prisma: o.prisma,
+    policy: agentCallPolicy(reactor),
+    usdtDailyCap: agentDailyCap(env),
+    spentToday: () => spentTodayFromAudit(o.prisma, new Date()),
+    flags: () => loadSafetyFlags(env),
+    expectedSigner,
+  });
   const publicClient = createNetworkPublicClient("mainnet", chainEnv.CELO_RPC_URL);
   return new Executor({
     prisma: o.prisma,
@@ -59,6 +76,34 @@ export function createEngineFromEnv(o: EngineEnvOptions): Executor {
 
 /** Default USD₮ per UTC day in direct mode: small, since the limit is enforced off-chain only. */
 export const DIRECT_DEFAULT_USDT_DAILY_CAP = 5_000_000n;
+
+/** The calls any agent signer may make: USD₮ approve to the reactor, the reactor, local-token transfers. */
+export const agentCallPolicy = (reactor: Address) => ({
+  usdt: TOKENS.USDT.address,
+  reactor,
+  localTokens: Object.values(TOKENS).filter((t) => t.symbol !== "USDT").map((t) => t.address),
+});
+
+/** AGENT_USDT_DAILY_CAP (USD₮ base units), else DIRECT_USDT_DAILY_CAP, else 5 USD₮. */
+export function agentDailyCap(env: Record<string, string | undefined>): bigint {
+  const raw = env["AGENT_USDT_DAILY_CAP"] || env["DIRECT_USDT_DAILY_CAP"] || DIRECT_DEFAULT_USDT_DAILY_CAP.toString();
+  if (!/^[0-9]{1,18}$/.test(raw)) throw new Error("AGENT_USDT_DAILY_CAP must be USD₮ base units (6 decimals), e.g. 5000000 = 5 USD₮");
+  return BigInt(raw);
+}
+
+/**
+ * EXPECTED_AGENT_WALLET (default: the registered hackathon wallet). ALTANA_WALLET_ADDRESS must equal it,
+ * so changing one variable alone can never point the agent at another wallet.
+ */
+export function expectedAgentWallet(env: Record<string, string | undefined>, chainEnv: ChainEnv): Address {
+  const raw = env["EXPECTED_AGENT_WALLET"] || REGISTERED_AGENT_WALLET;
+  if (!isAddress(raw, { strict: false })) throw new Error("EXPECTED_AGENT_WALLET is not an address");
+  const expected = getAddress(raw);
+  if (chainEnv.ALTANA_WALLET_ADDRESS !== expected) {
+    throw new SignerMismatchError(`Signer mismatch: ALTANA_WALLET_ADDRESS is ${chainEnv.ALTANA_WALLET_ADDRESS}, but the authorized agent wallet is ${expected}. Nothing will be signed.`);
+  }
+  return expected;
+}
 
 /**
  * WALLET_MODE=direct: the wallet's own key signs plain tagged transactions (no Altana session, no
@@ -91,16 +136,9 @@ export function directWalletFromEnv(o: {
   if (sender.address !== o.chainEnv.ALTANA_WALLET_ADDRESS) {
     throw new Error("OWNER_ADMIN_KEY does not control ALTANA_WALLET_ADDRESS: direct mode would send from a different wallet");
   }
-  const capRaw = o.env["DIRECT_USDT_DAILY_CAP"] || DIRECT_DEFAULT_USDT_DAILY_CAP.toString();
-  if (!/^[0-9]{1,18}$/.test(capRaw)) throw new Error("DIRECT_USDT_DAILY_CAP must be USD₮ base units (6 decimals), e.g. 5000000 = 5 USD₮");
   return createDirectWallet({
     sender,
-    policy: {
-      usdt: TOKENS.USDT.address,
-      reactor: o.reactor,
-      localTokens: Object.values(TOKENS).filter((t) => t.symbol !== "USDT").map((t) => t.address),
-      usdtDailyCap: BigInt(capRaw),
-    },
+    policy: { ...agentCallPolicy(o.reactor), usdtDailyCap: agentDailyCap(o.env) },
     spentToday: () => spentTodayFromAudit(o.prisma, new Date()),
   });
 }

@@ -43,6 +43,12 @@ services:
       - key: ADMIN_PASSWORD
         generateValue: true
       # No agent key on the public host: the payout agent stays off; wallet payments work.
+      # To turn it on later (docs/SIGNING.md): grant an Altana session on the owner's machine, add the two
+      # secrets below in the Render dashboard (never here), keep DRY_RUN=true, then set ENGINE_MODE=real.
+      #   AGENT_SESSION_JSON_B64  (sync: false)  from scripts/owner/export-session-secrets.ts
+      #   AGENT_SESSION_KEY       (sync: false)  content of .session/agent.key
+      #   AGENT_USDT_DAILY_CAP    e.g. "5000000" (5 USD₮ per UTC day)
+      # The owner's admin key (.env.owner) never goes on this host: direct mode is refused off loopback.
       - key: ENGINE_MODE
         value: "off"
       - key: DRY_RUN

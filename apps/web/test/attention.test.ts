@@ -72,6 +72,19 @@ describe("dashboard attention (D4-C1)", () => {
     expect(a!.next).toMatch(/grant-session\.ts/);
   });
 
+  it("hosted server without session secrets: points to the host secrets, not to local files", () => {
+    const why = "No agent session on this host: set AGENT_SESSION_JSON_B64 and AGENT_SESSION_KEY in the host's secret environment (docs/SIGNING.md)";
+    const [a] = attention(status({ session: null, engine: { kind: "off", disabledReason: why, dryRun: true, flags: { DRY_RUN: true, MAINNET_ARMED: false } } }), NOW);
+    expect(a!.next).toMatch(/host secrets AGENT_SESSION_JSON_B64 and AGENT_SESSION_KEY/);
+    expect(a!.next).not.toMatch(/\.env\.owner|WALLET_MODE=direct/);
+  });
+
+  it("signer mismatch: says nothing will be signed", () => {
+    const why = "Signer mismatch: ALTANA_WALLET_ADDRESS is 0x000000000000000000000000000000000000bEEF, but the authorized agent wallet is 0xaC9309a1C6C150D98111AfffF851D07AD650CB5E. Nothing will be signed.";
+    const [a] = attention(status({ session: null, engine: { kind: "off", disabledReason: why, dryRun: true, flags: { DRY_RUN: true, MAINNET_ARMED: false } } }), NOW);
+    expect(a!.next).toMatch(/Nothing will be signed/);
+  });
+
   it("agent switched off on purpose (ENGINE_MODE=off, hosted app): no warning, nothing to fix", () => {
     const out = attention(status({ session: null, engine: { kind: "off", disabledReason: "ENGINE_MODE=off", dryRun: true, flags: { DRY_RUN: true, MAINNET_ARMED: false } } }), NOW);
     expect(out.find((a) => a.key === "off")).toBeUndefined();

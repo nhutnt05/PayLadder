@@ -166,7 +166,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium text-slate-900">{current?.label ?? "Console"}</p>
-            <p className="hidden text-xs text-slate-500 sm:block">Celo Mainnet · chain 42220</p>
           </div>
           <Link href="/payments" className="btn hidden sm:inline-flex">
             <Icon name="plus" className="h-4 w-4" /> New payment
@@ -176,9 +175,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 lg:px-8 lg:pt-8">{children}</main>
-      <footer className="mx-auto max-w-7xl px-4 pb-8 text-xs text-slate-500 sm:px-6 lg:px-8">
-        Times in ICT (UTC+7) with UTC underneath. Amounts are exact token base units, formatted for reading. Balances and transactions are read from Celo mainnet.
-      </footer>
     </div>
   );
 }

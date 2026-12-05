@@ -5,6 +5,7 @@ import { Icon } from "@/components/icons";
 import { Badge, EmptyState, ErrorBox, errorText, PageTitle, useLoad } from "@/components/ui";
 import { TOKEN_DECIMALS, type AuditEvent, type Obligation } from "@/lib/api";
 import { celoscanTx, formatBase, formatIct, formatUtc, LOCAL_KEYS, USDT_KEYS } from "@/lib/format";
+import { downloadXlsx } from "@/lib/xlsx";
 
 type Page = { items: AuditEvent[]; nextBefore: number | null };
 
@@ -63,17 +64,39 @@ export default function AuditPage() {
     void load(null);
   }, []);
 
-  async function exportJson() {
+  const [exporting, setExporting] = useState(false);
+  /** Downloads the whole audit log (every event, not only the loaded page) as an Excel workbook. */
+  async function exportExcel() {
+    setExporting(true);
     try {
-      const body = await call<unknown>("/audit/export");
-      const url = URL.createObjectURL(new Blob([JSON.stringify(body, null, 2)], { type: "application/json" }));
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `payladder-audit-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
+      const body = await call<{ exportedAt: string; count: number; events: AuditEvent[] }>("/audit/export");
+      const rows = body.events.map((e) => {
+        const symbol = e.refType === "Obligation" && e.refId ? tokenOf.get(e.refId) : undefined;
+        return [
+          e.id,
+          formatIct(e.ts),
+          e.ts.slice(0, 19).replace("T", " "),
+          e.actor,
+          e.action.replace(/_/g, " ").toLowerCase(),
+          e.refType ? `${e.refType} #${e.refId ?? ""}` : "",
+          amountsText(e.data, symbol),
+          e.txHash ?? "",
+          e.txHash ? celoscanTx(e.txHash) : "",
+          e.dryRun ? "yes" : "no",
+          detailsText(e.data),
+        ];
+      });
+      downloadXlsx(
+        `payladder-audit-${body.exportedAt.slice(0, 10)}`,
+        "Audit log",
+        ["#", "Time (ICT)", "Time (UTC)", "Actor", "Action", "Reference", "Amounts", "Transaction hash", "CeloScan link", "Dry run", "Details"],
+        rows,
+        [7, 20, 20, 10, 28, 18, 30, 30, 40, 9, 60],
+      );
     } catch (e) {
       setError(errorText(e));
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -83,8 +106,8 @@ export default function AuditPage() {
         <button className="btn" onClick={() => void load(null)} disabled={loading}>
           <Icon name="refresh" className="h-4 w-4" /> Refresh
         </button>
-        <button className="btn-primary" onClick={exportJson}>
-          <Icon name="download" className="h-4 w-4" /> Export JSON
+        <button className="btn-primary" onClick={() => void exportExcel()} disabled={exporting}>
+          <Icon name="download" className="h-4 w-4" /> {exporting ? "Preparing…" : "Export to Excel"}
         </button>
       </PageTitle>
       <ErrorBox error={error} />
@@ -204,4 +227,27 @@ function Amounts({ data, symbol }: { data: Record<string, unknown>; symbol: stri
       ))}
     </dl>
   );
+}
+
+/** Money fields of an event in readable units, e.g. "takerPays: 1.337335 USD₮; amountLocal: 2,000 cNGN". */
+function amountsText(data: Record<string, unknown>, symbol: string | undefined): string {
+  const out: string[] = [];
+  for (const k of USDT_KEYS) {
+    const v = data[k];
+    if (typeof v === "string" && /^[0-9]+$/.test(v)) out.push(`${k}: ${formatBase(v, 6)} USD₮`);
+  }
+  const dec = symbol ? TOKEN_DECIMALS[symbol] : undefined;
+  for (const k of LOCAL_KEYS) {
+    const v = data[k];
+    if (typeof v === "string" && /^[0-9]+$/.test(v)) out.push(`${k}: ${dec === undefined ? `${v} (base units)` : `${formatBase(v, dec)} ${symbol}`}`);
+  }
+  return out.join("; ");
+}
+
+/** The rest of the event record as "key: value" pairs (nested values as compact JSON). */
+function detailsText(data: Record<string, unknown>): string {
+  return Object.entries(data)
+    .filter(([, v]) => v !== null && v !== undefined && v !== "")
+    .map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`)
+    .join("; ");
 }

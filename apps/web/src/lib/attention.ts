@@ -60,7 +60,9 @@ export function attention(s: Status, nowMs: number): Attention[] {
       tone: "amber",
       title: "Engine off: payouts will not run",
       detail: `${s.engine.disabledReason ?? "not configured"}. Recipients and obligations can still be managed.`,
-      next: noSession ? `Grant the agent a session. ${GRANT}` : "Check ENGINE_MODE and the chain settings in .env, then restart the server.",
+      next: noSession
+        ? `Wallet payments (Send payment) still work. To run the agent without the Altana session fee, set WALLET_MODE=direct in .env (the wallet's own key in .env.owner signs, limits checked off-chain; DRY_RUN stays on until you arm it) and restart the server. Or grant a session: ${GRANT}`
+        : "Check ENGINE_MODE and the chain settings in .env, then restart the server.",
     });
   }
 

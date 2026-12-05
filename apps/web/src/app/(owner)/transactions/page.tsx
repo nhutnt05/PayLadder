@@ -1,11 +1,13 @@
 "use client";
 // Transaction history: wallet payments and agent payouts in one table (GET /api/v1/transactions).
 // Search, filters, sorting and pagination run in the browser over the rows the server returns.
+import { fromBase } from "@payladder/core";
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { Icon } from "@/components/icons";
 import { Badge, CopyButton, Dialog, EmptyState, ErrorBox, PageTitle, Skeleton, StatusBadge, useLoad } from "@/components/ui";
 import type { TransactionRow } from "@/lib/api";
+import { downloadXlsx } from "@/lib/xlsx";
 import { formatBase, formatIct, formatUsdt, formatUtc, shortAddress } from "@/lib/format";
 
 const PAGE = 15;
@@ -73,18 +75,31 @@ export default function TransactionsPage() {
     </th>
   );
 
-  function exportCsv() {
-    const head = ["date_utc", "kind", "reference", "recipient", "to_address", "amount", "token", "usdt_cost", "network", "status", "tx_hash", "tag_verified"];
-    const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-    const lines = filtered.map((r) =>
-      [r.date, r.kind, String(r.refId), r.recipient ?? "", r.toAddress, formatBase(r.amount, r.decimals, 18).replace(/,/g, ""), r.token, r.usdtCost ? formatUsdt(r.usdtCost).replace(/,/g, "") : "", r.network, r.status, r.txHash ?? "", String(r.tagVerified)].map(esc).join(","),
+  function exportExcel() {
+    const plain = (base: string | null, decimals: number | null) => (base === null || decimals === null ? "" : fromBase(BigInt(base), decimals));
+    downloadXlsx(
+      `payladder-transactions-${new Date().toISOString().slice(0, 10)}`,
+      "Transactions",
+      ["Date (ICT)", "Date (UTC)", "Type", "Reference", "Recipient", "Recipient address", "Amount", "Token", "USD₮ cost", "Network", "Status", "Transaction hash", "CeloScan link", "Description", "Error"],
+      filtered.map((r) => [
+        formatIct(r.date),
+        r.date.slice(0, 19).replace("T", " "),
+        r.kind === "wallet" ? "Wallet payment" : "Agent payout",
+        r.refId,
+        r.recipient ?? "Unsaved address",
+        r.toAddress,
+        r.decimals === null ? r.amount : { decimal: plain(r.amount, r.decimals) },
+        tokenLabel(r.token),
+        r.usdtCost ? { decimal: plain(r.usdtCost, 6) } : "",
+        r.network,
+        r.status.replace(/_/g, " ").toLowerCase(),
+        r.txHash ?? "",
+        r.explorerUrl ?? "",
+        r.memo ?? "",
+        r.error ?? "",
+      ]),
+      [20, 20, 16, 11, 24, 44, 16, 9, 12, 14, 20, 68, 40, 30, 30],
     );
-    const blob = new Blob([[head.join(","), ...lines].join("\n")], { type: "text/csv" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `payladder-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
   }
 
   return (
@@ -93,8 +108,8 @@ export default function TransactionsPage() {
         <button className="btn" onClick={() => void reload()} disabled={loading}>
           <Icon name="refresh" className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /> Refresh
         </button>
-        <button className="btn" onClick={exportCsv} disabled={filtered.length === 0}>
-          <Icon name="download" className="h-4 w-4" /> Export CSV
+        <button className="btn" onClick={exportExcel} disabled={filtered.length === 0}>
+          <Icon name="download" className="h-4 w-4" /> Export to Excel
         </button>
       </PageTitle>
       <ErrorBox error={error} />

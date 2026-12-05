@@ -48,7 +48,7 @@ export default function Home() {
               Pay freelancers, contractors and suppliers abroad in minutes, in the currency they use. You stay in control of every payment, and an AI agent handles the conversion, the timing and the checks.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/console" className="btn-primary btn-lg">
+              <Link href="/dashboard" className="btn-primary btn-lg">
                 <Icon name="wallet" className="h-4 w-4" /> Connect Wallet / Launch Dashboard
               </Link>
               <a href="#features" className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 px-5 py-2.5 text-[15px] font-medium text-white transition hover:bg-white/10">
@@ -188,7 +188,7 @@ export default function Home() {
             <h2 className="text-3xl font-semibold tracking-tight">Ready to send your first payment?</h2>
             <p className="mx-auto mt-3 max-w-xl text-brand-100">Open the dashboard, connect your wallet and set your rules. It takes a few minutes.</p>
             <div className="mt-8 flex flex-wrap justify-center gap-3">
-              <Link href="/console" className="inline-flex items-center gap-1.5 rounded-lg bg-white px-5 py-2.5 text-[15px] font-medium text-brand-700 shadow-sm transition hover:bg-brand-50">
+              <Link href="/dashboard" className="inline-flex items-center gap-1.5 rounded-lg bg-white px-5 py-2.5 text-[15px] font-medium text-brand-700 shadow-sm transition hover:bg-brand-50">
                 Launch Dashboard <Icon name="arrow" className="h-4 w-4" />
               </Link>
 

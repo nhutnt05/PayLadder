@@ -124,7 +124,7 @@ export function setupSteps(input: { recipients: number; obligations: Pick<Obliga
       key: "payout",
       title: "First payout",
       detail: "The agent converts USD₮ and pays inside the window. The transaction appears below with its Celoscan link.",
-      href: "/console",
+      href: "/dashboard",
       done: paid,
     },
   ];

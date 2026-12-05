@@ -87,7 +87,7 @@ export default function DocsPage() {
             <a href="#connect-wallet" className="btn-primary">
               Get started <Icon name="arrow" className="h-4 w-4" />
             </a>
-            <Link href="/console" className="btn">
+            <Link href="/dashboard" className="btn">
               Open the dashboard
             </Link>
           </div>
@@ -188,7 +188,7 @@ export default function DocsPage() {
             <Steps
               items={[
                 <>
-                  Open the <Link href="/console" className="link">dashboard</Link> and click <B>Connect wallet &amp; sign in</B>. Your wallet asks you to sign a message: this proves the address is yours. It is not a transaction, costs no fee and moves no funds.
+                  Open the <Link href="/dashboard" className="link">dashboard</Link> and click <B>Connect wallet &amp; sign in</B>. Your wallet asks you to sign a message: this proves the address is yours. It is not a transaction, costs no fee and moves no funds.
                 </>,
                 <>
                   Click <B>Connect wallet</B> in the top-right corner. If you have several wallets installed, choose one.
@@ -467,7 +467,7 @@ export default function DocsPage() {
           <div className="rounded-2xl bg-gradient-to-br from-brand-600 to-brand-800 px-6 py-8 text-white">
             <h2 className="text-xl font-semibold">Ready to start?</h2>
             <p className="mt-1 text-brand-100">Open the dashboard and connect your wallet.</p>
-            <Link href="/console" className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50">
+            <Link href="/dashboard" className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50">
               Launch Dashboard <Icon name="arrow" className="h-4 w-4" />
             </Link>
           </div>

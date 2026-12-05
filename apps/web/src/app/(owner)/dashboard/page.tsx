@@ -775,7 +775,7 @@ function GettingStarted(props: { recipients: number; obligations: Obligation[]; 
               <span className="font-medium">{st.title}</span>
             </div>
             <p className="muted mt-1.5 text-xs">{st.detail}</p>
-            {st === next && st.href !== "/console" && (
+            {st === next && st.href !== "/dashboard" && (
               <Link href={st.href} className="link mt-2 inline-flex items-center gap-1 text-xs font-medium">
                 Do this now <Icon name="arrow" className="h-3 w-3" />
               </Link>

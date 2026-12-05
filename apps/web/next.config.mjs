@@ -9,6 +9,10 @@ const nextConfig = {
   images: { unoptimized: true },
   // No ESLint in this workspace; `pnpm typecheck` and `next build` type-check instead.
   eslint: { ignoreDuringBuilds: true },
+  // The dashboard used to live at /console: keep old links and bookmarks working.
+  async redirects() {
+    return [{ source: "/console", destination: "/dashboard", permanent: true }];
+  },
 };
 
 export default nextConfig;

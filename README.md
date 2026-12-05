@@ -213,7 +213,9 @@ Dry-run, simulated or fake-engine payouts never get a page, and neither does any
 | Direct mode (`WALLET_MODE=direct`, `register-agent.ts --direct`) | built, tested; mainnet dry runs pass: ERC-8004 simulation 4 Dec; firm quote reached Textile's balance check, needs 1.000382 USD₮ |
 | Compromised-agent demo script | built, tested; not yet run on mainnet |
 | Verification pages (`--verify-pages`), recipient feedback (`FEATURE_RECIPIENT_FEEDBACK`) | built, unit-tested; nothing on mainnet yet (no payout, no ERC-8004 identity) |
-| Public pages `/`, `/try`, `/receipt/<id>` (VI/EN) | built, tested; `/try` checked in Chrome up to the faucet step (wallet created by passkey) |
+| Public pages `/`, `/try`, `/receipt/<id>` (English only) | built, tested; `/try` checked in Chrome up to the faucet step (wallet created by passkey) |
+| Wallet payments (`/payments`): browser wallet (EIP-6963/EIP-1193) signs a tagged ERC-20 transfer on Celo; server checks policies first and marks CONFIRMED only after reading the mined receipt and the exact Transfer log | built, unit-tested (server 229, chain 91); no mainnet payment sent yet |
+| Policies (`/policies`: pause, per-payment max, daily limit, allowlist), transaction history (`/transactions`), rule-based assistant (`/assistant`, no LLM) | built, tested |
 | Test sandbox on Celo Sepolia (mock tUSDT/tNGN/reactor, faucet, session, hack, revoke) | built, tested with a fake chain; mocks not yet deployed (faucet not yet funded) |
 
 ## Repository

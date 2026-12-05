@@ -28,6 +28,7 @@ export interface Violation {
 
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]);
 const SKIP_DIR_NAMES = new Set(["node_modules", "dist", ".next", "out", "coverage", ".git"]);
+// Plus every ".next*" folder: next.config.mjs lets NEXT_DIST_DIR put build output in e.g. .next-e2e.
 
 /** Returns every forbidden use in one file's source text. */
 export function scanSource(file: string, text: string): Violation[] {
@@ -136,7 +137,7 @@ export function listSourceFiles(dir: string): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (!SKIP_DIR_NAMES.has(entry.name)) out.push(...listSourceFiles(full));
+      if (!SKIP_DIR_NAMES.has(entry.name) && !entry.name.startsWith(".next")) out.push(...listSourceFiles(full));
     } else if (entry.isFile() && SOURCE_EXTENSIONS.has(extname(entry.name))) {
       out.push(full);
     }

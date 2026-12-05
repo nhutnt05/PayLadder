@@ -857,3 +857,19 @@ describe("direct mode (WALLET_MODE=direct: plain tagged txs from the wallet's ow
     expect(sent).toHaveLength(0);
   });
 });
+
+describe("pause policy", () => {
+  it("a paused scheduler prepares and executes nothing; resuming continues", async () => {
+    await setMode("AUTO");
+    const id = await newObligation();
+    await ctx.prisma.settings.update({ where: { id: 1 }, data: { paused: true } });
+    const { sched } = engine();
+    const r = await sched.tick();
+    expect(r.steps).toEqual([]);
+    expect((await ob(id)).status).toBe("SCHEDULED");
+    await ctx.prisma.settings.update({ where: { id: 1 }, data: { paused: false } });
+    await sched.tick();
+    await sched.tick();
+    expect((await ob(id)).status).toBe("PAID");
+  });
+});

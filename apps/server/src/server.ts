@@ -6,6 +6,7 @@ import { buildApp } from "./app.js";
 import { createPrisma } from "./db.js";
 import { loadServerEnv } from "./env.js";
 import { engineHandleFromEnv } from "./engine/wire.js";
+import { createMainnetVerifier } from "./payments/verifier.js";
 import { sandboxFromEnv } from "./sandbox/wire.js";
 
 // Repo-root .env, from src/ and dist/ alike.
@@ -40,6 +41,9 @@ app = await buildApp({
   webOrigin: env.webOrigin,
   engine,
   ...(wiring.sandbox ? { sandbox: wiring.sandbox } : {}),
+  // Wallet payments: the browser tags them with this code; the server reads their receipts on mainnet.
+  attributionCode: process.env["ATTRIBUTION_CODE"] || null,
+  verifier: createMainnetVerifier(process.env["CELO_RPC_URL"] || undefined, process.env["ATTRIBUTION_CODE"] || null),
   logger: {
     level: "info",
     // Request logs carry headers only through these serializers: never the admin password.

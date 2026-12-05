@@ -30,10 +30,22 @@ function hostName(host: string | undefined): string | null {
   return h.split(":")[0] ?? null;
 }
 
+/**
+ * The origins the console may be served from. "localhost" and "127.0.0.1" on the same port are the same
+ * local console (`next dev -H 127.0.0.1` prints the 127.0.0.1 form), so a loopback WEB_ORIGIN allows both.
+ * Any other WEB_ORIGIN is used exactly as configured.
+ */
+export function webOrigins(webOrigin: string): string[] {
+  const u = new URL(webOrigin);
+  if (u.hostname !== "localhost" && u.hostname !== "127.0.0.1") return [u.origin];
+  const port = u.port ? `:${u.port}` : "";
+  return [`${u.protocol}//localhost${port}`, `${u.protocol}//127.0.0.1${port}`];
+}
+
 export function localRequestAllowed(req: Pick<FastifyRequest, "headers" | "ip">, webOrigin: string): boolean {
   if (req.headers[LOCAL_HEADER] !== "1") return false;
   const origin = req.headers.origin;
-  if (origin !== undefined && origin !== new URL(webOrigin).origin) return false;
+  if (origin !== undefined && !webOrigins(webOrigin).includes(origin)) return false;
   const name = hostName(req.headers.host);
   if (!name || !LOOPBACK_HOSTS.has(name)) return false;
   return isLoopbackIp(req.ip);

@@ -43,6 +43,10 @@ describe("local console mode (no sign-in on this machine)", () => {
     expect(tick.statusCode).toBe(401);
   });
 
+  it("accepts the console from 127.0.0.1 as well as localhost (same loopback origin)", async () => {
+    expect((await get({ ...LOCAL, origin: "http://127.0.0.1:3000" })).statusCode).toBe(200);
+  });
+
   it("refuses another website's origin even with the header", async () => {
     expect((await get({ ...LOCAL, origin: "https://evil.example" })).statusCode).toBe(401);
     expect((await get({ ...LOCAL, origin: "http://localhost:3001" })).statusCode).toBe(401);

@@ -4,7 +4,7 @@ import type { PrismaClient } from "@prisma/client";
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
 import { ADMIN_HEADER, passwordMatches } from "./auth.js";
 import { installErrorHandler } from "./errors.js";
-import { LOCAL_HEADER, localRequestAllowed } from "./localAccess.js";
+import { LOCAL_HEADER, localRequestAllowed, webOrigins } from "./localAccess.js";
 import { loadSafetyFlags } from "@payladder/chain";
 import type { EngineHandle } from "./engine/handle.js";
 import { auditRoutes } from "./routes/audit.js";
@@ -12,7 +12,11 @@ import { authRoutes } from "./routes/auth.js";
 import { engineRoutes } from "./routes/engine.js";
 import { obligationRoutes } from "./routes/obligations.js";
 import { recipientRoutes } from "./routes/recipients.js";
+import { insightRoutes } from "./routes/insights.js";
+import { paymentRoutes } from "./routes/payments.js";
 import { settingsRoutes } from "./routes/settings.js";
+import { transactionRoutes } from "./routes/transactions.js";
+import type { PaymentVerifier } from "./payments/verifier.js";
 import { SANDBOX_TOKEN_HEADER, sandboxRoutes, type SandboxDeps } from "./sandbox/routes.js";
 import { bearerToken, WalletAuth } from "./walletAuth.js";
 
@@ -24,6 +28,10 @@ export interface AppDeps {
   secrets: readonly string[];
   now: () => Date;
   engine: EngineHandle;
+  /** Hackathon ERC-8021 code (celo_…). Public: the browser appends it to wallet payments it signs. */
+  attributionCode: string | null;
+  /** Reads wallet-payment receipts on Celo mainnet. Absent: /payments/:id/verify answers 503. */
+  verifier?: PaymentVerifier;
 }
 
 export interface BuildAppOptions {
@@ -45,6 +53,8 @@ export interface BuildAppOptions {
   logger?: FastifyServerOptions["logger"];
   /** Public sandbox (Celo Sepolia). Absent: FEATURE_SANDBOX off or not deployed; its routes 404. */
   sandbox?: SandboxDeps;
+  attributionCode?: string | null;
+  verifier?: PaymentVerifier;
 }
 
 export interface RouteEntry {
@@ -76,7 +86,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   app.decorate("walletAuth", walletAuth);
 
   await app.register(cors, {
-    origin: webOrigin,
+    origin: webOrigins(webOrigin),
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
     allowedHeaders: ["content-type", "authorization", ADMIN_HEADER, LOCAL_HEADER, SANDBOX_TOKEN_HEADER],
   });
@@ -109,6 +119,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     secrets: [opts.adminPassword, ...(opts.extraSecrets ?? [])],
     now,
     engine: opts.engine ?? { kind: "off", disabledReason: "not started", flags: () => loadSafetyFlags() },
+    attributionCode: opts.attributionCode ?? null,
+    ...(opts.verifier ? { verifier: opts.verifier } : {}),
   };
   await app.register(
     async (api) => {
@@ -118,6 +130,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       await api.register(auditRoutes(deps));
       await api.register(settingsRoutes(deps));
       await api.register(engineRoutes(deps));
+      await api.register(paymentRoutes(deps));
+      await api.register(transactionRoutes(deps));
+      await api.register(insightRoutes(deps));
       if (opts.sandbox) await api.register(sandboxRoutes(opts.sandbox));
       // Sandbox off: say so (200) instead of a 404, so the wizard can explain it.
       else api.get("/sandbox/config", async () => ({ enabled: false }));

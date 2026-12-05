@@ -50,6 +50,10 @@ export type TokenRow = { symbol: string; address: string; decimals: number | nul
 export interface Status {
   now: string;
   mode: "APPROVE" | "AUTO";
+  /** Owner kill switch: the agent and new wallet payments stop until resumed. */
+  paused: boolean;
+  /** The hackathon attribution code appended (ERC-8021) to every wallet payment; null when not configured. */
+  attributionCode: string | null;
   engine: { kind: "real" | "fake" | "off"; disabledReason: string | null; dryRun: boolean; flags: { DRY_RUN: boolean; MAINNET_ARMED: boolean } };
   wallet: { address: string | null; usdtBalance: string | null; error: string | null };
   runway: { days: string | null; outflow30dUsdt: string; basis: string };
@@ -169,6 +173,83 @@ export interface Settings {
   leadTimeMin: number;
   safetyMarginMin: number;
   maxDeviationBps: number;
+  paused: boolean;
+  dailyLimitEnabled: boolean;
+  /** USD₮ base units. */
+  dailyLimitUsdt: string;
+  dailyLimitUsdtDecimal: string;
+  allowlistOnly: boolean;
+}
+
+export type PaymentStatus = "PENDING_APPROVAL" | "AWAITING_SIGNATURE" | "PROCESSING" | "CONFIRMED" | "FAILED" | "REJECTED";
+
+/** A payment the owner signs in their own browser wallet (apps/server routes/payments.ts). */
+export interface WalletPayment {
+  id: number;
+  status: PaymentStatus;
+  recipient: { id: number; name: string } | null;
+  toAddress: string;
+  token: string;
+  decimals: number | null;
+  /** Base units of `token`. */
+  amount: string;
+  memo: string | null;
+  /** Why a policy asked for approval (empty when none did). */
+  policyNotes: string[];
+  fromAddress: string | null;
+  txHash: string | null;
+  explorerUrl: string | null;
+  tagVerified: boolean;
+  tagCodes: string[];
+  error: string | null;
+  createdAt: string;
+  updatedAt: string;
+  confirmedAt: string | null;
+}
+
+export interface SignCheck {
+  ok: true;
+  attributionCode: string | null;
+  /** Token contract address. */
+  token: string;
+  amount: string;
+  toAddress: string;
+}
+
+/** One row of the merged history: wallet payments and agent payouts (routes/transactions.ts). */
+export interface TransactionRow {
+  id: string;
+  kind: "wallet" | "agent";
+  refId: number;
+  date: string;
+  recipient: string | null;
+  toAddress: string;
+  token: string;
+  decimals: number | null;
+  amount: string;
+  usdtCost: string | null;
+  network: "Celo mainnet";
+  status: string;
+  txHash: string | null;
+  explorerUrl: string | null;
+  tagVerified: boolean;
+  memo: string | null;
+  error: string | null;
+}
+
+export type InsightSeverity = "critical" | "warning" | "info" | "ok";
+export interface Insight {
+  id: string;
+  severity: InsightSeverity;
+  category: "policy" | "approval" | "anomaly" | "system";
+  title: string;
+  detail: string;
+  href?: string;
+}
+export interface Insights {
+  generatedAt: string;
+  method: "rules";
+  items: Insight[];
 }
 
 export const TOKEN_SYMBOLS = ["USDT", "cNGN", "IDRX", "wARS", "wBRL", "wMXN", "wCOP"] as const;

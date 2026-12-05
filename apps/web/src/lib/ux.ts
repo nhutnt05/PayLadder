@@ -14,6 +14,14 @@ export const STATUS_INFO: Readonly<Record<string, { label: string; hint: string 
   SKIPPED_DRY_RUN: { label: "Dry run", hint: "Everything was checked but nothing was sent (DRY_RUN)." },
   FAILED: { label: "Failed", hint: "The payout did not go through. The audit log says why." },
   CANCELLED: { label: "Cancelled", hint: "Cancelled or rejected. Nothing will be paid." },
+  // Wallet payments (signed in the owner's browser wallet) and the merged transaction history.
+  DRAFT: { label: "Draft", hint: "Not saved yet. Review it and create the payment." },
+  PENDING_APPROVAL: { label: "Pending approval", hint: "A policy asks for an explicit approval before it can be signed." },
+  AWAITING_SIGNATURE: { label: "Awaiting signature", hint: "Ready to sign in your wallet. Nothing has been sent yet." },
+  PROCESSING: { label: "Processing", hint: "Broadcast by your wallet. Waiting for the onchain receipt." },
+  CONFIRMED: { label: "Confirmed", hint: "Mined on Celo and checked: the receipt shows the exact transfer." },
+  REJECTED: { label: "Rejected", hint: "Rejected before signing. Nothing was sent." },
+  SIMULATED: { label: "Simulated", hint: "A dry run of an agent payout: checked end to end, nothing broadcast." },
 };
 export const statusLabel = (s: string) => STATUS_INFO[s]?.label ?? s.replace(/_/g, " ").toLowerCase();
 

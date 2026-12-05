@@ -84,7 +84,7 @@ identity, ERC-8021 attribution on every transaction (checked after each send; an
 auto mode). Bigint base units for all money; dry run by default; append-only audit log; per-payout public
 verification pages re-checked onchain. 719 automated tests.
 
-**Try it yourself.** A public sandbox on Celo Sepolia (`/try`, Vietnamese and English) lets anyone run the
+**Try it yourself.** A public sandbox on Celo Sepolia (`/try`) lets anyone run the
 same agent with their own passkey wallet and test tokens: get test funds, grant a capped session, pay a test
 invoice through a simulated swap, try to make the agent overspend or steal (the chain refuses), then revoke in
 one signature. Everything there is labelled TEST.

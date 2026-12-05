@@ -43,7 +43,7 @@ function capToken(address: string | undefined): { symbol: string | null; decimal
 }
 
 export const engineRoutes =
-  ({ prisma, now, engine, secrets }: AppDeps): FastifyPluginAsync =>
+  ({ prisma, now, engine, secrets, attributionCode }: AppDeps): FastifyPluginAsync =>
   async (app) => {
     app.get("/status", async () => {
       const t = now();
@@ -131,6 +131,8 @@ export const engineRoutes =
       return {
         now: t.toISOString(),
         mode: settings.mode,
+        paused: settings.paused,
+        attributionCode,
         engine: {
           kind: engine.kind,
           disabledReason: engine.disabledReason ?? null,

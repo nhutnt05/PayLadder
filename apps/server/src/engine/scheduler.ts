@@ -85,6 +85,9 @@ export class Scheduler {
       await this.#reconcile(report);
 
       const s = await getOrCreateSettings(this.#prisma);
+      // Owner pressed "Pause payments": stale EXECUTING rows are still reconciled above (a sent tx must be
+      // settled), but nothing new is prepared or executed.
+      if (s.paused) return report;
       const rows = await this.#prisma.obligation.findMany({
         where: { status: { notIn: [...TERMINAL_STATUSES] } },
         orderBy: [{ dueAt: "asc" }, { id: "asc" }],

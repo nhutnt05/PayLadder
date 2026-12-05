@@ -40,6 +40,9 @@ export function installErrorHandler(app: FastifyInstance): void {
     if (err instanceof HttpError) {
       return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message } });
     }
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      return reply.code(409).send({ error: { code: "conflict", message: "a record with the same unique value already exists" } });
+    }
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2025") {
       return reply.code(404).send({ error: { code: "not_found", message: "record not found" } });
     }

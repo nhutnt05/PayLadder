@@ -122,6 +122,12 @@ export const settingsPut = z
     /** USD₮, whole units, decimal string. */
     perPayoutMaxUsdt: decimalAmount,
     approveToleranceBps: z.number().int().min(0).max(10_000),
+    /** Payment policies. Optional, so older callers that send only the fields above keep working. */
+    paused: z.boolean().optional(),
+    dailyLimitEnabled: z.boolean().optional(),
+    /** USD₮, whole units, decimal string. */
+    dailyLimitUsdt: decimalAmount.optional(),
+    allowlistOnly: z.boolean().optional(),
   })
   .refine((s) => s.safetyMarginMin < s.leadTimeMin, {
     message: "safetyMarginMin must be less than leadTimeMin (the window would be empty)",

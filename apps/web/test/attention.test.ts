@@ -29,6 +29,8 @@ function status(over: Partial<Status> = {}): Status {
   return {
     now: new Date(NOW).toISOString(),
     mode: "APPROVE",
+    paused: false,
+    attributionCode: null,
     engine: { kind: "real", disabledReason: null, dryRun: false, flags: { DRY_RUN: false, MAINNET_ARMED: true } },
     wallet: { address: sessionOk.address, usdtBalance: "1000000", error: null },
     runway: { days: null, outflow30dUsdt: "0", basis: "" },

@@ -73,12 +73,12 @@ export function PageTitle({ title, subtitle, children }: { title: string; subtit
 
 export type Tone = "gray" | "green" | "amber" | "red" | "blue" | "indigo";
 const TONES: Record<Tone, string> = {
-  gray: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
-  green: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300",
-  amber: "bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300",
-  red: "bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-300",
-  blue: "bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-300",
-  indigo: "bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-300",
+  gray: "bg-slate-50 text-slate-700 ring-slate-200",
+  green: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  amber: "bg-amber-50 text-amber-800 ring-amber-200",
+  red: "bg-red-50 text-red-700 ring-red-200",
+  blue: "bg-sky-50 text-sky-700 ring-sky-200",
+  indigo: "bg-brand-50 text-brand-700 ring-brand-200",
 };
 const DOTS: Record<Tone, string> = {
   gray: "bg-slate-400",
@@ -86,7 +86,7 @@ const DOTS: Record<Tone, string> = {
   amber: "bg-amber-500",
   red: "bg-red-500",
   blue: "bg-sky-500",
-  indigo: "bg-indigo-500",
+  indigo: "bg-brand-500",
 };
 
 export function Badge({ tone = "gray", dot = false, title, children }: { tone?: Tone; dot?: boolean; title?: string | undefined; children: ReactNode }) {
@@ -107,6 +107,13 @@ export const STATUS_TONE: Record<string, Tone> = {
   SKIPPED_DRY_RUN: "gray",
   FAILED: "red",
   CANCELLED: "gray",
+  DRAFT: "gray",
+  PENDING_APPROVAL: "amber",
+  AWAITING_SIGNATURE: "blue",
+  PROCESSING: "indigo",
+  CONFIRMED: "green",
+  REJECTED: "gray",
+  SIMULATED: "gray",
 };
 export function StatusBadge({ status }: { status: string }) {
   return (

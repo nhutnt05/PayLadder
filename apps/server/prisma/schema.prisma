@@ -31,6 +31,7 @@ model Recipient {
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
   obligations      Obligation[]
+  walletPayments   WalletPayment[]
 }
 
 model Obligation {
@@ -124,5 +125,41 @@ model Settings {
   /// USD₮ base units.
   perPayoutMaxUsdt    String   @default("20000000")
   approveToleranceBps Int      @default(200)
+  /// Payment policies (owner console). paused stops the agent scheduler and new wallet payments.
+  paused              Boolean  @default(false)
+  dailyLimitEnabled   Boolean  @default(true)
+  /// USD₮ base units per UTC day for wallet payments.
+  dailyLimitUsdt      String   @default("100000000")
+  /// Wallet payments only to saved recipients.
+  allowlistOnly       Boolean  @default(true)
   updatedAt           DateTime @updatedAt
+}
+
+/// A stablecoin payment the owner signs in their own browser wallet (not the agent). The server records it,
+/// applies the policies before signing, and marks it CONFIRMED only after reading the mined receipt.
+model WalletPayment {
+  id           Int        @id @default(autoincrement())
+  /// PENDING_APPROVAL | AWAITING_SIGNATURE | PROCESSING | CONFIRMED | FAILED | REJECTED
+  status       String
+  recipientId  Int?
+  recipient    Recipient? @relation(fields: [recipientId], references: [id], onDelete: Restrict)
+  /// EIP-55.
+  toAddress    String
+  /// Token symbol from packages/chain TOKENS.
+  token        String
+  /// Base units.
+  amount       String
+  memo         String?
+  /// Why it needs approval, as a JSON array of policy messages.
+  policyNotes  String     @default("[]")
+  fromAddress  String?
+  txHash       String?    @unique
+  tagVerified  Boolean    @default(false)
+  tagCodes     String     @default("[]")
+  error        String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  confirmedAt  DateTime?
+
+  @@index([status, createdAt])
 }

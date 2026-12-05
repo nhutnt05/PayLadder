@@ -5,8 +5,8 @@ import { I18nProvider } from "@/lib/i18n";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "PayLadder",
-  description: "An agent that pays overseas freelancers in their local stablecoin on Celo, inside limits the owner sets onchain. Try it free on Celo Sepolia.",
+  title: "PayLadder · Global payments, automated with AI",
+  description: "Cross-border payments for businesses: pay freelancers and suppliers abroad in their own currency, with your spending rules checked before any money moves.",
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };

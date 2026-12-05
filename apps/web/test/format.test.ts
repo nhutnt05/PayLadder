@@ -63,7 +63,7 @@ describe("dashboard helpers (D3-C1)", () => {
 
   it("settingsWithMode keeps every other setting and sends the USD₮ cap as a decimal", async () => {
     const { settingsWithMode } = await import("../src/lib/api.js");
-    const s = { mode: "APPROVE", perPayoutMaxUsdt: "20000000", perPayoutMaxUsdtDecimal: "20", approveToleranceBps: 200, leadTimeMin: 1440, safetyMarginMin: 120, maxDeviationBps: 150 } as const;
+    const s = { mode: "APPROVE", perPayoutMaxUsdt: "20000000", perPayoutMaxUsdtDecimal: "20", approveToleranceBps: 200, leadTimeMin: 1440, safetyMarginMin: 120, maxDeviationBps: 150, paused: false, dailyLimitEnabled: true, dailyLimitUsdt: "100000000", dailyLimitUsdtDecimal: "100", allowlistOnly: true } as const;
     expect(settingsWithMode(s, "AUTO")).toEqual({ mode: "AUTO", leadTimeMin: 1440, safetyMarginMin: 120, maxDeviationBps: 150, perPayoutMaxUsdt: "20", approveToleranceBps: 200 });
   });
 });

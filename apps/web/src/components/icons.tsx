@@ -26,6 +26,19 @@ const PATHS = {
   edit: "M12 20h9M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5Z",
   globe: "M2 12h20M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20Zm10 10a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z",
   sparkle: "M12 3v4m0 10v4M3 12h4m10 0h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6",
+  chart: "M3 3v18h18M7 15l4-4 3 3 6-6",
+  bot: "M12 8V4H8m-2 4h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Zm-4 6h2m16 0h2M9 13v2m6-2v2",
+  sliders: "M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M1 14h6m2-6h6m2 8h6",
+  pause: "M10 15V9m4 6V9m8 3a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z",
+  link: "M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7",
+  filter: "M22 3H2l8 9.5V19l4 2v-8.5L22 3Z",
+  layers: "m12 2 10 5-10 5L2 7l10-5Zm-10 10 10 5 10-5M2 17l10 5 10-5",
+  zap: "M13 2 3 14h9l-1 8 10-12h-9l1-8Z",
+  lock: "M7 11V7a5 5 0 0 1 10 0v4M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z",
+  menu: "M4 6h16M4 12h16M4 18h16",
+  chevron: "m9 18 6-6-6-6",
+  coins: "M8 14a6 6 0 1 0 0-12 6 6 0 0 0 0 12Zm10.1-3.6A6 6 0 1 1 10.3 18M7 6h1v4m8.7 3.9.7.7-2.8 2.8",
+  sort: "m7 15 5 5 5-5M7 9l5-5 5 5",
 } as const;
 
 export type IconName = keyof typeof PATHS;
@@ -42,7 +55,7 @@ export function Icon({ name, className = "h-4 w-4" }: { name: IconName; classNam
 export function Logo({ className = "h-7 w-7" }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 32 32" aria-hidden="true">
-      <rect width="32" height="32" rx="9" className="fill-indigo-600" />
+      <rect width="32" height="32" rx="9" className="fill-brand-600" />
       <path d="M10 24V9m12 15V7M10 19h12M10 14h12M10 9h12" stroke="white" strokeWidth="2.4" strokeLinecap="round" fill="none" />
     </svg>
   );

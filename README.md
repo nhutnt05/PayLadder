@@ -7,8 +7,6 @@ Celo "Agents Open for Business" · tracks: **Stablecoin Corridors (Textile FX)**
 | | |
 |---|---|
 | Live app | https://payladder-chi.vercel.app (console: `/dashboard`, guide: `/docs`) |
-| API | https://payladder-api.onrender.com/health |
-| Demo video | _TODO: add link_ |
 | Agent identity | ERC-8004 **#10269**, owned by `0xaC9309a1C6C150D98111AfffF851D07AD650CB5E` ([8004scan](https://8004scan.io/agents/celo/10269)) |
 
 > **Status, 5 Dec 2026.** Built and tested (788 automated tests). On mainnet: the agent wallet's **ERC-8004 registration is done and tag-verified**. **No Textile conversion or recipient payout has run on mainnet yet**, and **no Altana session is granted on mainnet** (the first grant costs ≈ 20 CELO of KeyStore fees). The hosted app runs with the payout agent **off**. Wallet payments are signed by each user's own browser wallet. Full breakdown: [Status](#status). Code written from 2 Dec 2026 in a fresh repository.

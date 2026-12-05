@@ -128,7 +128,7 @@ Anyone can run the whole agent flow with their own wallet on **Celo Sepolia** (t
 6. **Hack the agent.** Three buttons ask the agent to overspend, steal the tUSDT and call a forbidden function. The chain refuses each one, and the page shows which rule stopped it.
 7. **Revoke.** One passkey signature revokes the session; the agent's next attempt is blocked.
 
-Every step links to the Celo Sepolia explorer, and each payout has a public receipt page (`/receipt/<id>`). `/judges` is a one-page summary: the agent wallet, the attribution code, tagged-transaction counts, the ERC-8004 status and sandbox usage. `/proof` lists only real mainnet payouts (none yet).
+Every step links to the Celo Sepolia explorer, and each payout has a public receipt page (`/receipt/<id>`).
 
 **Running the sandbox yourself** (one time, a few minutes):
 
@@ -143,7 +143,7 @@ pnpm --filter @payladder/server dev
 node apps/web/e2e/sandbox.e2e.mjs
 ```
 
-The faucet key and the session-encryption secret live in `.sandbox/` (git-ignored). Passkeys need HTTPS or `localhost`, so a public deployment must be served over HTTPS. The flags `FEATURE_SANDBOX`, `FEATURE_FAUCET` and `FEATURE_PROOF` turn each part off on its own ([.env.example](.env.example)). Details: [packages/sandbox/README.md](packages/sandbox/README.md).
+The faucet key and the session-encryption secret live in `.sandbox/` (git-ignored). Passkeys need HTTPS or `localhost`, so a public deployment must be served over HTTPS. The flags `FEATURE_SANDBOX` and `FEATURE_FAUCET` turn each part off on its own ([.env.example](.env.example)). Details: [packages/sandbox/README.md](packages/sandbox/README.md).
 
 ## Setup
 
@@ -213,7 +213,7 @@ Dry-run, simulated or fake-engine payouts never get a page, and neither does any
 | Direct mode (`WALLET_MODE=direct`, `register-agent.ts --direct`) | built, tested; mainnet dry runs pass: ERC-8004 simulation 4 Dec; firm quote reached Textile's balance check, needs 1.000382 USD₮ |
 | Compromised-agent demo script | built, tested; not yet run on mainnet |
 | Verification pages (`--verify-pages`), recipient feedback (`FEATURE_RECIPIENT_FEEDBACK`) | built, unit-tested; nothing on mainnet yet (no payout, no ERC-8004 identity) |
-| Public pages `/`, `/try`, `/judges`, `/proof`, `/receipt/<id>` (VI/EN) | built, tested; `/try` checked in Chrome up to the faucet step (wallet created by passkey) |
+| Public pages `/`, `/try`, `/receipt/<id>` (VI/EN) | built, tested; `/try` checked in Chrome up to the faucet step (wallet created by passkey) |
 | Test sandbox on Celo Sepolia (mock tUSDT/tNGN/reactor, faucet, session, hack, revoke) | built, tested with a fake chain; mocks not yet deployed (faucet not yet funded) |
 
 ## Repository

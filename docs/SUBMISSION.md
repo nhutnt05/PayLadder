@@ -11,7 +11,7 @@
 | Check | State |
 |---|---|
 | Build, typecheck, tests (`pnpm -r build && pnpm -r test`) | green, 4 Dec late: **719 tests** (core 133, chain 87, altana 58, textile 47, erc8004 48, sandbox 11, scripts 83, server 215, web 37). Server run with `vitest` directly while the dev server locks the Prisma DLL |
-| Web production build (`next build`) | green, 12 routes (owner console + public `/`, `/try`, `/judges`, `/proof`, `/receipt/[id]`) |
+| Web production build (`next build`) | green, 10 routes (owner console + public `/`, `/try`, `/receipt/[id]`) |
 | Wallet `0xaC9309a1C6C150D98111AfffF851D07AD650CB5E` on Celo mainnet (read-only) | **1.25 CELO, 0.1 USD₮** (4 Dec, 23:30 ICT), no 7702 code yet |
 | Mainnet signing path | **direct mode** (README "Direct mode"): the wallet's own key, plain tagged transactions, gas only. No Altana session on mainnet (≈ 20 CELO KeyStore fees not affordable, Q-INT-6) |
 | Direct-mode dry runs (mainnet, nothing sent) | ERC-8004 `register`: simulated OK, 204,753 gas, max 0.049 CELO. Payout: Textile firm RFQ minimum 1,449.048 cNGN; at 1,450 cNGN Textile needs **1.000382 USD₮** in the wallet (Q-TX-11) |
@@ -87,7 +87,7 @@ verification pages re-checked onchain. 719 automated tests.
 **Try it yourself.** A public sandbox on Celo Sepolia (`/try`, Vietnamese and English) lets anyone run the
 same agent with their own passkey wallet and test tokens: get test funds, grant a capped session, pay a test
 invoice through a simulated swap, try to make the agent overspend or steal (the chain refuses), then revoke in
-one signature. Everything there is labelled TEST; `/judges` summarises the project on one page.
+one signature. Everything there is labelled TEST.
 
 **Status (be exact on the day).** Fill from §1: what ran on mainnet, with Celoscan links from
 `docs/EVIDENCE.md`. If the mainnet flow is still blocked, say so and link the blocker evidence.

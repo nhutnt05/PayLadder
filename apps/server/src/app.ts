@@ -12,7 +12,6 @@ import { authRoutes } from "./routes/auth.js";
 import { engineRoutes } from "./routes/engine.js";
 import { obligationRoutes } from "./routes/obligations.js";
 import { recipientRoutes } from "./routes/recipients.js";
-import { publicRoutes, type PublicInfo } from "./routes/public.js";
 import { settingsRoutes } from "./routes/settings.js";
 import { SANDBOX_TOKEN_HEADER, sandboxRoutes, type SandboxDeps } from "./sandbox/routes.js";
 import { bearerToken, WalletAuth } from "./walletAuth.js";
@@ -46,8 +45,6 @@ export interface BuildAppOptions {
   logger?: FastifyServerOptions["logger"];
   /** Public sandbox (Celo Sepolia). Absent: FEATURE_SANDBOX off or not deployed; its routes 404. */
   sandbox?: SandboxDeps;
-  /** Public /judges and Proof. Absent: FEATURE_PROOF off; its routes 404. */
-  publicInfo?: PublicInfo;
 }
 
 export interface RouteEntry {
@@ -90,9 +87,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   const localOpen = opts.localOpen ?? false;
   const PUBLIC_GET = new Set(["/health", `${API_PREFIX}/auth/mode`]);
   const PUBLIC_POST = new Set([`${API_PREFIX}/auth/challenge`, `${API_PREFIX}/auth/verify`]);
-  // The public sandbox and the read-only judges/Proof routes carry their own rules (visitor token,
-  // rate limits) and never reach owner data.
-  const PUBLIC_PREFIXES = [`${API_PREFIX}/sandbox/`, `${API_PREFIX}/public/`];
+  // The public sandbox carries its own rules (visitor token, rate limits) and never reaches owner data.
+  const PUBLIC_PREFIXES = [`${API_PREFIX}/sandbox/`];
   app.addHook("onRequest", async (req, reply) => {
     if (req.method === "OPTIONS") return;
     const path = req.url.split("?")[0]!;
@@ -125,7 +121,6 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       if (opts.sandbox) await api.register(sandboxRoutes(opts.sandbox));
       // Sandbox off: say so (200) instead of a 404, so the wizard can explain it.
       else api.get("/sandbox/config", async () => ({ enabled: false }));
-      if (opts.publicInfo) await api.register(publicRoutes(deps, opts.publicInfo));
     },
     { prefix: API_PREFIX },
   );

@@ -3,8 +3,6 @@
 export const MESSAGES = {
   // header / common
   "nav.try": { vi: "Dùng thử", en: "Try it" },
-  "nav.judges": { vi: "Giám khảo", en: "Judges" },
-  "nav.proof": { vi: "Bằng chứng", en: "Proof" },
   "nav.console": { vi: "Console chủ ví", en: "Owner console" },
   "common.sandboxBadge": { vi: "Sandbox · Celo Sepolia (testnet)", en: "Sandbox · Celo Sepolia (testnet)" },
   "common.loading": { vi: "Đang tải…", en: "Loading…" },
@@ -24,7 +22,6 @@ export const MESSAGES = {
   },
   "home.cta": { vi: "Thử ngay trong 3 phút (miễn phí)", en: "Try it in 3 minutes (free)" },
   "home.ctaNote": { vi: "Trên Celo Sepolia testnet. Không cần ví crypto: chỉ cần Face ID, vân tay hoặc Windows Hello.", en: "On Celo Sepolia testnet. No crypto wallet needed: just Face ID, a fingerprint or Windows Hello." },
-  "home.judges": { vi: "Dành cho giám khảo", en: "For judges" },
   "home.f1.t": { vi: "Ví của bạn, khóa của bạn", en: "Your wallet, your key" },
   "home.f1.d": { vi: "Ví Altana tạo bằng passkey trên máy bạn. PayLadder không bao giờ giữ khóa quản trị.", en: "An Altana wallet created with a passkey on your device. PayLadder never holds the admin key." },
   "home.f2.t": { vi: "Giới hạn do chuỗi thực thi", en: "Limits the chain enforces" },
@@ -114,34 +111,6 @@ export const MESSAGES = {
   "s7.try": { vi: "Bảo agent trả lại 1 tNGN", en: "Ask the agent to pay 1 tNGN again" },
   "s7.done": { vi: "Hoàn tất! Agent đã bị chặn sau khi thu hồi.", en: "Done! The agent was blocked after the revoke." },
 
-  // judges
-  "judges.title": { vi: "Dành cho giám khảo", en: "For judges" },
-  "judges.what": {
-    vi: "PayLadder là agent trả lương và hóa đơn cho người làm tự do ở Nigeria, Indonesia và Mỹ Latinh bằng stablecoin nội tệ (cNGN, IDRX, wARS, wBRL, wMXN, wCOP). Agent đổi USD₮ trên Textile FX ngay trước hạn và trả trong cùng luồng, từ ví Altana của chủ, qua session key có trần chi, danh sách hàm và hạn dùng do chuỗi thực thi.",
-    en: "PayLadder is an agent that pays freelancers in Nigeria, Indonesia and Latin America in their local stablecoin (cNGN, IDRX, wARS, wBRL, wMXN, wCOP). It converts USD₮ on Textile FX just before the due date and pays in the same flow, from the owner's Altana wallet, through a session key whose caps, allowed calls and expiry the chain enforces.",
-  },
-  "judges.reqs": { vi: "Yêu cầu của Celo (đọc trực tiếp từ chuỗi)", en: "Celo requirements (read live from the chain)" },
-  "judges.wallet": { vi: "Ví agent đã đăng ký", en: "Agent wallet on file" },
-  "judges.tag": { vi: "Giao dịch mainnet có tag", en: "Tagged mainnet transactions" },
-  "judges.erc8004": { vi: "Danh tính ERC-8004 trên mainnet", en: "ERC-8004 identity on mainnet" },
-  "judges.met": { vi: "Đạt", en: "Met" },
-  "judges.notYet": { vi: "Chưa có", en: "Not yet" },
-  "judges.links": { vi: "Liên kết", en: "Links" },
-  "judges.video": { vi: "Video demo", en: "Demo video" },
-  "judges.videoPending": { vi: "Video đang chuẩn bị", en: "Video in preparation" },
-  "judges.repo": { vi: "Mã nguồn", en: "Source code" },
-  "judges.corridor": { vi: "Chuyển đổi Textile FX trả cho người nhận độc lập", en: "Textile FX conversion paid to an independent recipient" },
-  "judges.signing": { vi: "Agent ký giao dịch mainnet thế nào", en: "How the agent signs on mainnet" },
-  "judges.direct": {
-    vi: "Chế độ trực tiếp: ví Altana của chủ sở hữu là một tài khoản EIP-7702, nên chính khóa của ví gửi giao dịch thường có gắn tag, chỉ tốn phí gas. PayLadder kiểm tra giới hạn trước khi ký (chỉ duyệt USD₮ cho reactor của Textile, chỉ gọi reactor và chuyển token nội địa, trần USD₮ mỗi ngày). Các giới hạn này nằm ngoài chuỗi. Session Altana với giới hạn trên chuỗi và thu hồi một giao dịch được trình diễn trong sandbox Celo Sepolia bên dưới.",
-    en: "Direct mode: the owner's Altana wallet is an EIP-7702 account, so the wallet's own key sends plain tagged transactions and pays only gas. PayLadder checks limits before signing (USD₮ approvals only to Textile's reactor, only reactor calls and local-token transfers, a daily USD₮ cap). These limits are off-chain. The Altana session with onchain caps and one-transaction revoke is shown in the Celo Sepolia sandbox below.",
-  },
-  "judges.session": {
-    vi: "Session Altana: agent chỉ giữ một session key, giới hạn chi, danh sách hợp đồng được gọi và hạn dùng do chuỗi kiểm soát; chủ ví thu hồi bằng một giao dịch.",
-    en: "Altana session: the agent holds only a session key; spend caps, the contract allowlist and the expiry are enforced onchain, and the owner revokes it in one transaction.",
-  },
-  "judges.sandbox": { vi: "Sandbox công khai", en: "Public sandbox" },
-  "judges.sandboxStats": { vi: "ví đã tạo · payout đã trả · lần hack bị chặn", en: "wallets created · payouts paid · hacks refused" },
 
   // proof
   "proof.title": { vi: "Bằng chứng: payout thật trên Celo mainnet", en: "Proof: real payouts on Celo mainnet" },

@@ -23,9 +23,6 @@ export default function Home() {
             <Icon name="play" className="h-5 w-5" /> {t("home.cta")}
           </Link>
           <p className="muted max-w-md text-xs">{t("home.ctaNote")}</p>
-          <Link href="/judges" className="link text-sm">
-            {t("home.judges")} →
-          </Link>
         </div>
       </section>
       <section className="grid gap-4 sm:grid-cols-3">

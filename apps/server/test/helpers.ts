@@ -10,7 +10,6 @@ import { PrismaClient } from "@prisma/client";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app.js";
 import type { EngineHandle } from "../src/engine/handle.js";
-import type { PublicInfo } from "../src/routes/public.js";
 import type { SandboxDeps } from "../src/sandbox/routes.js";
 
 export const ADMIN_PASSWORD = "test-admin-password-123";
@@ -33,7 +32,6 @@ export async function makeApp(
     ownerAddresses?: string[];
     localOpen?: boolean;
     sandbox?: SandboxDeps;
-    publicInfo?: PublicInfo;
   } = {},
 ): Promise<TestCtx> {
   const file = join(tmpdir(), `payladder-test-${randomUUID()}.db`);
@@ -53,7 +51,6 @@ export async function makeApp(
     now: opts.now ?? (() => NOW),
     ...(opts.engine ? { engine: opts.engine(prisma) } : {}),
     ...(opts.sandbox ? { sandbox: opts.sandbox } : {}),
-    ...(opts.publicInfo ? { publicInfo: opts.publicInfo } : {}),
   });
   return {
     app,

@@ -24,7 +24,7 @@ const engine = engineHandleFromEnv({
   log: (m) => app?.log.info(m),
 });
 
-// Public sandbox (Celo Sepolia) and judges/Proof pages: each behind its own flag, each fails alone.
+// Public sandbox (Celo Sepolia), behind its own flag; it fails alone.
 const wiring = sandboxFromEnv(
   process.env,
   fileURLToPath(new URL("../../../", import.meta.url)),
@@ -40,7 +40,6 @@ app = await buildApp({
   webOrigin: env.webOrigin,
   engine,
   ...(wiring.sandbox ? { sandbox: wiring.sandbox } : {}),
-  ...(wiring.publicInfo ? { publicInfo: wiring.publicInfo } : {}),
   logger: {
     level: "info",
     // Request logs carry headers only through these serializers: never the admin password.

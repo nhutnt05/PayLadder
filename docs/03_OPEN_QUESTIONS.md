@@ -67,7 +67,7 @@
 
 ### Public sandbox (Celo Sepolia, decided 4 Dec 2026)
 
-Decisions (team): minimal sandbox + `/judges`; mainnet "bring your own wallet" cut; two mock contracts allowed **on Sepolia only** (tUSDT/tNGN `MockToken`, `MockReactor`); the visitor's admin is a **passkey** wallet because the Altana SDK does not accept a browser-extension wallet as signer (docs: use-cases 1b and 7).
+Decisions (team): minimal sandbox (the `/judges` and `/proof` pages were removed on 5 Dec); mainnet "bring your own wallet" cut; two mock contracts allowed **on Sepolia only** (tUSDT/tNGN `MockToken`, `MockReactor`); the visitor's admin is a **passkey** wallet because the Altana SDK does not accept a browser-extension wallet as signer (docs: use-cases 1b and 7).
 
 | ID | Priority | Question | Ref |
 |---|---|---|---|

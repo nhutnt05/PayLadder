@@ -1,13 +1,11 @@
-// Builds the sandbox and public-page dependencies from env + files. Each mode is behind its own flag
-// and fails alone: a broken sandbox never stops the owner console or Proof, and vice versa.
+// Builds the sandbox dependencies from env + files. Behind its own flag; it fails alone: a broken
+// sandbox never stops the owner console.
 //   FEATURE_SANDBOX  default true   needs packages/sandbox/deployment.celo-sepolia.json + .sandbox keys
 //   FEATURE_FAUCET   default true   kill switch for the faucet only
-//   FEATURE_PROOF    default true   /public/proof and /public/judges
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseDeployment } from "@payladder/sandbox";
-import { getAddress, isAddress, type Address, type Hex } from "viem";
-import type { PublicInfo } from "../routes/public.js";
+import type { Hex } from "viem";
 import { createSandboxIO } from "./io.js";
 import type { SandboxDeps } from "./routes.js";
 import { SecretBox } from "./secrets.js";
@@ -18,7 +16,6 @@ const on = (v: string | undefined, dflt: boolean) => (v === undefined || v === "
 
 export interface SandboxWiring {
   sandbox?: SandboxDeps;
-  publicInfo?: PublicInfo;
   /** Why the sandbox is off, for the startup log. */
   sandboxOff?: string;
 }
@@ -53,18 +50,6 @@ export function sandboxFromEnv(env: Env, repoRoot: string, defaultDbPath: string
     } catch (e) {
       out.sandboxOff = (e as Error).message;
     }
-  }
-  if (on(env["FEATURE_PROOF"], true)) {
-    const w = env["ALTANA_WALLET_ADDRESS"];
-    const s = store;
-    out.publicInfo = {
-      agentWallet: w && isAddress(w) ? (getAddress(w) as Address) : null,
-      attributionCode: env["ATTRIBUTION_CODE"] || null,
-      repoUrl: "https://github.com/nhutnt05/PayLadder",
-      videoUrl: env["DEMO_VIDEO_URL"] || null,
-      walletMode: env["WALLET_MODE"] === "direct" ? "direct" : "session",
-      ...(s ? { sandboxStats: () => s.stats() } : {}),
-    };
   }
   return out;
 }

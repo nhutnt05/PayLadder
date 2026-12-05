@@ -2,7 +2,7 @@
   "name": "@payladder/web",
   "version": "0.0.0",
   "private": true,
-  "description": "Next.js 14: public sandbox, judges and Proof pages, and the owner console. Talks only to apps/server.",
+  "description": "Next.js 14: public sandbox and the owner console. Talks only to apps/server.",
   "type": "module",
   "scripts": {
     "dev": "next dev -H 127.0.0.1 -p 3000",

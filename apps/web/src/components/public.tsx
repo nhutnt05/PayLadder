@@ -9,8 +9,6 @@ import { Icon, Logo, type IconName } from "./icons";
 
 const LINKS: { href: string; key: MessageKey; icon: IconName }[] = [
   { href: "/try", key: "nav.try", icon: "play" },
-  { href: "/judges", key: "nav.judges", icon: "checkCircle" },
-  { href: "/proof", key: "nav.proof", icon: "receipt" },
 ];
 
 export function PublicHeader() {

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { PublicFooter, PublicHeader } from "@/components/public";
 
-// Public pages: landing, sandbox wizard, judges, Proof, receipts. No sign-in.
+// Public pages: landing, sandbox wizard, receipts. No sign-in.
 export default function PublicLayout({ children }: { children: ReactNode }) {
   return (
     <>

@@ -125,7 +125,6 @@ Testnet only. Say on camera: "This is the public test sandbox. Test tokens, no r
 
 | Time | Screen | Say |
 |---|---|---|
-| 0:00 | `/judges` | "One page for judges: the agent wallet, the attribution code, the tagged-transaction count and the ERC-8004 status, all read live." |
 | 0:15 | `/try`, Create wallet (passkey prompt) | "Any visitor gets an Altana smart wallet from a passkey. No seed phrase, no extension." |
 | 0:30 | Get free test funds | "The faucet sends test S-CELO, tUSDT and tNGN, with limits per wallet and per day." |
 | 0:45 | Sign and grant | "The visitor grants the agent a session: 10 tUSDT and 10,000 tNGN a day, three allowed calls, 24 hours." |

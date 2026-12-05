@@ -102,6 +102,9 @@ function SidebarFooter() {
   const { signOut, address } = useApi();
   return (
     <div className="border-t border-white/10 px-4 py-3 text-xs text-slate-400">
+      <Link href="/docs" target="_blank" className="mb-2 flex items-center gap-1.5 rounded-md px-2 py-1.5 text-slate-300 hover:bg-white/10 hover:text-white">
+        <Icon name="info" className="h-3.5 w-3.5" /> Help &amp; docs
+      </Link>
       {address ? (
         <div className="flex items-center justify-between gap-2">
           <span className="mono truncate" title={`Signed in as ${address}`}>

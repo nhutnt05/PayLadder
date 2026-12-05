@@ -10,6 +10,7 @@ const LINKS: { href: string; label: string }[] = [
   { href: "/#features", label: "Features" },
   { href: "/#how-it-works", label: "How it works" },
   { href: "/#security", label: "Security" },
+  { href: "/docs", label: "Docs" },
 ];
 
 export function PublicHeader() {
@@ -36,6 +37,9 @@ export function PublicHeader() {
           })}
         </nav>
         <div className="ml-auto flex items-center gap-2">
+          <Link href="/docs" className="btn btn-sm md:hidden">
+            Docs
+          </Link>
           <Link href="/console" className="btn-primary btn-sm">
             Launch Dashboard <Icon name="arrow" className="h-3.5 w-3.5" />
           </Link>
@@ -61,6 +65,7 @@ export function PublicFooter() {
             <li><Link className="text-slate-600 hover:text-slate-900" href="/#features">Features</Link></li>
             <li><Link className="text-slate-600 hover:text-slate-900" href="/#how-it-works">How it works</Link></li>
             <li><Link className="text-slate-600 hover:text-slate-900" href="/#security">Security</Link></li>
+            <li><Link className="text-slate-600 hover:text-slate-900" href="/docs">Docs</Link></li>
             <li><Link className="text-slate-600 hover:text-slate-900" href="/console">Dashboard</Link></li>
           </ul>
         </div>

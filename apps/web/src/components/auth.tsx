@@ -142,42 +142,45 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (session === null) {
     const label = step === "connect" ? "Connecting wallet…" : step === "sign" ? "Sign the message in your wallet…" : step === "verify" ? "Checking signature…" : "Connect wallet & sign in";
     return (
-      <div className="mx-auto mt-20 max-w-sm px-4">
-        <div className="card space-y-5 p-6 shadow-lg">
+      <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-navy-950 px-4 py-10 text-white">
+        <div className="ledger-grid pointer-events-none absolute inset-0" />
+        <div className="pointer-events-none absolute -top-40 left-1/2 h-[30rem] w-[30rem] -translate-x-1/2 rounded-full bg-brand-500/25 blur-[120px]" />
+        <div className="glass relative w-full max-w-sm animate-rise space-y-5 p-6 shadow-2xl">
           <div className="flex items-center gap-3">
             <Logo className="h-10 w-10" />
             <div>
               <h1 className="text-lg font-semibold tracking-tight">PayLadder</h1>
-              <p className="muted text-sm">Owner console</p>
+              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-brand-300">Owner console</p>
             </div>
           </div>
-          <p className="muted text-sm">Sign in with an authorized wallet to send payments, approve requests and review your transactions.</p>
+          <p className="text-sm text-slate-300">Sign in with an authorized wallet to send payments, approve requests and review your transactions.</p>
           {hasWallet ? (
-            <button className="btn-primary w-full py-2.5" onClick={signIn} disabled={step !== null}>
+            <button className="btn-primary w-full py-2.5 shadow-glow" onClick={signIn} disabled={step !== null}>
               <Icon name="wallet" className="h-4 w-4" />
               {label}
             </button>
           ) : (
-            <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+            <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-200">
               No browser wallet found. Install MetaMask or Rabby (or open this page in a wallet&apos;s browser), then reload this page.
             </div>
           )}
           {error && (
-            <p role="alert" className="text-sm text-red-600 [overflow-wrap:anywhere] dark:text-red-400">
+            <p role="alert" className="rounded-lg border border-red-400/30 bg-red-400/10 px-3 py-2 text-sm text-red-300 [overflow-wrap:anywhere]">
               {error}
             </p>
           )}
-          <ul className="muted space-y-1 text-xs">
+          <ul className="space-y-1.5 border-t border-white/10 pt-4 text-xs text-slate-400">
             <li className="flex gap-2">
-              <Icon name="shield" className="mt-0.5 h-3.5 w-3.5 shrink-0" /> You sign a message, not a transaction: no gas, no funds move.
+              <Icon name="shield" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" /> You sign a message, not a transaction: no gas, no funds move.
             </li>
             <li className="flex gap-2">
-              <Icon name="checkCircle" className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Only wallets your organisation has authorized can sign in.
+              <Icon name="checkCircle" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" /> Only wallets your organisation has authorized can sign in.
             </li>
             <li className="flex gap-2">
-              <Icon name="clock" className="mt-0.5 h-3.5 w-3.5 shrink-0" /> The session lasts 12 h in this tab.
+              <Icon name="clock" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" /> The session lasts 12 h in this tab.
             </li>
           </ul>
+          <a href="/" className="block text-center text-xs text-slate-500 transition hover:text-white">← Back to the home page</a>
         </div>
       </div>
     );

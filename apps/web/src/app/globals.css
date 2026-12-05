@@ -138,6 +138,26 @@ body {
   }
 }
 
+/* Landing page (dark "ledger" look). */
+.ledger-grid {
+  background-image: linear-gradient(rgb(148 163 184 / 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(148 163 184 / 0.07) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 0%, #000 40%, transparent 100%);
+}
+.glass {
+  @apply rounded-2xl border border-white/10 bg-white/[0.035] backdrop-blur-md;
+}
+.glass-hover {
+  @apply transition duration-300 hover:-translate-y-0.5 hover:border-brand-400/40 hover:bg-white/[0.06] hover:shadow-glow;
+}
+.text-gradient {
+  @apply bg-gradient-to-r from-brand-300 via-sky-300 to-emerald-300 bg-clip-text text-transparent;
+}
+.index-label {
+  @apply font-mono text-xs uppercase tracking-[0.2em] text-brand-300;
+}
+
 @keyframes toast-in {
   from {
     opacity: 0;

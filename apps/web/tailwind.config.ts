@@ -29,17 +29,29 @@ const config: Config = {
         },
       },
       fontFamily: {
-        sans: ["Inter", "ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "Roboto", "Helvetica Neue", "Arial", "sans-serif"],
-        mono: ["ui-monospace", "SFMono-Regular", "Menlo", "Consolas", "monospace"],
+        sans: ["var(--font-sans)", "Inter", "ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "Roboto", "Helvetica Neue", "Arial", "sans-serif"],
+        mono: ["var(--font-mono)", "ui-monospace", "SFMono-Regular", "Menlo", "Consolas", "monospace"],
       },
       boxShadow: {
         card: "0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.06)",
         lift: "0 8px 24px -6px rgb(16 24 40 / 0.12), 0 2px 6px rgb(16 24 40 / 0.06)",
+        glow: "0 0 0 1px rgb(129 140 248 / 0.25), 0 10px 40px -10px rgb(91 108 240 / 0.55)",
       },
       keyframes: {
         "fade-up": { from: { opacity: "0", transform: "translateY(6px)" }, to: { opacity: "1", transform: "translateY(0)" } },
+        // Landing page motion (all disabled by prefers-reduced-motion in globals.css).
+        marquee: { from: { transform: "translateX(0)" }, to: { transform: "translateX(-50%)" } },
+        rise: { from: { opacity: "0", transform: "translateY(16px)" }, to: { opacity: "1", transform: "translateY(0)" } },
+        beam: { "0%": { transform: "translateY(-100%)" }, "100%": { transform: "translateY(400%)" } },
+        "block-in": { from: { opacity: "0", transform: "translateX(-12px) scale(.96)" }, to: { opacity: "1", transform: "translateX(0) scale(1)" } },
       },
-      animation: { "fade-up": "fade-up 220ms ease-out both" },
+      animation: {
+        "fade-up": "fade-up 220ms ease-out both",
+        marquee: "marquee 40s linear infinite",
+        rise: "rise 700ms cubic-bezier(.2,.8,.2,1) both",
+        beam: "beam 2.6s ease-in-out infinite",
+        "block-in": "block-in 450ms cubic-bezier(.2,.8,.2,1) both",
+      },
     },
   },
   plugins: [],

@@ -7,8 +7,9 @@ import { useI18n } from "@/lib/i18n";
 import { Icon, Logo } from "./icons";
 
 const LINKS: { href: string; label: string }[] = [
-  { href: "/#features", label: "Features" },
   { href: "/#how-it-works", label: "How it works" },
+  { href: "/#simulator", label: "Try it" },
+  { href: "/#features", label: "Features" },
   { href: "/#security", label: "Security" },
   { href: "/docs", label: "Docs" },
 ];
@@ -16,9 +17,9 @@ const LINKS: { href: string; label: string }[] = [
 export function PublicHeader() {
   const path = usePathname();
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/85 backdrop-blur">
+    <header className="sticky top-0 z-30 border-b border-white/10 bg-navy-950 text-white">
       <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:px-6">
-        <Link href="/" className="flex shrink-0 items-center gap-2 font-semibold tracking-tight text-slate-900">
+        <Link href="/" className="flex shrink-0 items-center gap-2 font-semibold tracking-tight text-white">
           <Logo className="h-7 w-7" />
           <span>PayLadder</span>
         </Link>
@@ -29,7 +30,7 @@ export function PublicHeader() {
               <Link
                 key={l.href}
                 href={l.href}
-                className={`rounded-md px-3 py-1.5 text-sm transition ${active ? "bg-brand-50 font-medium text-brand-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+                className={`rounded-md px-3 py-1.5 text-sm transition ${active ? "bg-white/10 font-medium text-white" : "text-slate-400 hover:bg-white/5 hover:text-white"}`}
               >
                 {l.label}
               </Link>
@@ -37,10 +38,10 @@ export function PublicHeader() {
           })}
         </nav>
         <div className="ml-auto flex items-center gap-2">
-          <Link href="/docs" className="btn btn-sm md:hidden">
+          <Link href="/docs" className="inline-flex items-center rounded-lg border border-white/20 px-2.5 py-1 text-xs font-medium text-white transition hover:bg-white/10 md:hidden">
             Docs
           </Link>
-          <Link href="/dashboard" className="btn-primary btn-sm">
+          <Link href="/dashboard" className="btn-primary btn-sm shadow-glow">
             Launch Dashboard <Icon name="arrow" className="h-3.5 w-3.5" />
           </Link>
         </div>
@@ -51,27 +52,28 @@ export function PublicHeader() {
 
 export function PublicFooter() {
   return (
-    <footer className="border-t border-slate-200 bg-slate-50">
+    <footer className="border-t border-white/10 bg-navy-950 text-slate-400">
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-3">
         <div className="md:col-span-2">
-          <Link href="/" className="flex items-center gap-2 font-semibold text-slate-900">
+          <Link href="/" className="flex items-center gap-2 font-semibold text-white">
             <Logo className="h-7 w-7" /> PayLadder
           </Link>
-          <p className="mt-3 max-w-sm text-sm text-slate-500">Cross-border payments for businesses: pay people abroad in their own currency, with your rules checked before any money moves.</p>
+          <p className="mt-3 max-w-sm text-sm text-slate-400">Cross-border payments for businesses: pay people abroad in their own currency, with your rules checked before any money moves.</p>
         </div>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Product</p>
+          <p className="font-mono text-xs uppercase tracking-[0.2em] text-slate-500">Product</p>
           <ul className="mt-3 space-y-2 text-sm">
-            <li><Link className="text-slate-600 hover:text-slate-900" href="/#features">Features</Link></li>
-            <li><Link className="text-slate-600 hover:text-slate-900" href="/#how-it-works">How it works</Link></li>
-            <li><Link className="text-slate-600 hover:text-slate-900" href="/#security">Security</Link></li>
-            <li><Link className="text-slate-600 hover:text-slate-900" href="/docs">Docs</Link></li>
-            <li><Link className="text-slate-600 hover:text-slate-900" href="/dashboard">Dashboard</Link></li>
+            <li><Link className="text-slate-400 transition hover:text-white" href="/#how-it-works">How it works</Link></li>
+            <li><Link className="text-slate-400 transition hover:text-white" href="/#simulator">Try it</Link></li>
+            <li><Link className="text-slate-400 transition hover:text-white" href="/#features">Features</Link></li>
+            <li><Link className="text-slate-400 transition hover:text-white" href="/#security">Security</Link></li>
+            <li><Link className="text-slate-400 transition hover:text-white" href="/docs">Docs</Link></li>
+            <li><Link className="text-slate-400 transition hover:text-white" href="/dashboard">Dashboard</Link></li>
           </ul>
         </div>
       </div>
-      <div className="border-t border-slate-200">
-        <p className="mx-auto max-w-6xl px-4 py-5 text-xs text-slate-500 sm:px-6">PayLadder never holds your funds and never asks for your private key or recovery phrase.</p>
+      <div className="border-t border-white/10">
+        <p className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-5 text-xs text-slate-500 sm:px-6"><span>PayLadder never holds your funds and never asks for your private key or recovery phrase.</span><span className="font-mono">Built on Celo</span></p>
       </div>
     </footer>
   );

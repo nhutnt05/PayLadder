@@ -205,7 +205,7 @@ export default function Dashboard() {
       <ErrorBox error={tx.error} />
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">
-        <section className="card xl:col-span-2">
+        <section className="card min-w-0 xl:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="section-title">Payment activity · last 14 days</h2>
             <Legend />
@@ -239,7 +239,7 @@ export default function Dashboard() {
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">
-        <div className="xl:col-span-2">
+        <div className="min-w-0 xl:col-span-2">
           <RecentTransactions rows={rows} loading={!tx.data} />
         </div>
         <ActivePolicies s={settings.data} error={settings.error} />
@@ -247,10 +247,10 @@ export default function Dashboard() {
 
       {s && (
         <div className="mt-6 grid gap-6 lg:grid-cols-5">
-          <div className="lg:col-span-3">
+          <div className="min-w-0 lg:col-span-3">
             <RecentPayouts s={s} />
           </div>
-          <div className="lg:col-span-2">
+          <div className="min-w-0 lg:col-span-2">
             <Upcoming s={s} now={now} />
           </div>
         </div>

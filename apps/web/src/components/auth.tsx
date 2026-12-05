@@ -7,7 +7,7 @@
 // so a reload keeps you signed in and closing the tab signs you out.
 // EIP-1193 provider API: https://eips.ethereum.org/EIPS/eip-1193
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { apiFetch, ApiError, API_BASE } from "@/lib/api";
+import { apiFetch, ApiError } from "@/lib/api";
 import { Icon, Logo } from "./icons";
 
 interface AuthCtx {
@@ -39,7 +39,6 @@ function walletError(e: unknown): string {
   if (err?.code === 4001) return "You cancelled the request in your wallet. Nothing was signed.";
   if (err?.code === -32002) return "Your wallet already has a pending request: open it and finish or cancel that first.";
   if (e instanceof ApiError) {
-    if (e.code === "not_owner") return `${e.message}. Switch to the owner account in your wallet and try again.`;
     return e.message;
   }
   return err?.message ?? String(e);
@@ -130,7 +129,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
             <Logo className="h-10 w-10" />
             <h1 className="text-lg font-semibold tracking-tight">PayLadder</h1>
           </div>
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+          <p role="alert" className="text-sm text-red-600 [overflow-wrap:anywhere] dark:text-red-400">
             {unreachable}
           </p>
           <button className="btn w-full" onClick={() => window.location.reload()}>
@@ -152,7 +151,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
               <p className="muted text-sm">Owner console</p>
             </div>
           </div>
-          <p className="muted text-sm">Pay people in their local stablecoin from one USD₮ wallet, with a price ceiling you approve.</p>
+          <p className="muted text-sm">Sign in with an authorized wallet to send payments, approve requests and review your transactions.</p>
           {hasWallet ? (
             <button className="btn-primary w-full py-2.5" onClick={signIn} disabled={step !== null}>
               <Icon name="wallet" className="h-4 w-4" />
@@ -160,11 +159,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
             </button>
           ) : (
             <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
-              No browser wallet found. Install MetaMask or Rabby (or open this page in a wallet&apos;s browser), import the owner account, then reload.
+              No browser wallet found. Install MetaMask or Rabby (or open this page in a wallet&apos;s browser), then reload this page.
             </div>
           )}
           {error && (
-            <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+            <p role="alert" className="text-sm text-red-600 [overflow-wrap:anywhere] dark:text-red-400">
               {error}
             </p>
           )}
@@ -173,15 +172,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
               <Icon name="shield" className="mt-0.5 h-3.5 w-3.5 shrink-0" /> You sign a message, not a transaction: no gas, no funds move.
             </li>
             <li className="flex gap-2">
-              <Icon name="checkCircle" className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Only owner wallets set on the server can sign in.
+              <Icon name="checkCircle" className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Only wallets your organisation has authorized can sign in.
             </li>
             <li className="flex gap-2">
               <Icon name="clock" className="mt-0.5 h-3.5 w-3.5 shrink-0" /> The session lasts 12 h in this tab.
-            </li>
-            <li className="flex gap-2">
-              <Icon name="globe" className="mt-0.5 h-3.5 w-3.5 shrink-0" /> <span>
-                Server <span className="mono">{API_BASE}</span>
-              </span>
             </li>
           </ul>
         </div>

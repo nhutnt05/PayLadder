@@ -77,6 +77,11 @@ describe("loadServerEnv", () => {
     expect(e).toMatchObject({ host: "127.0.0.1", port: 8787, webOrigin: "http://localhost:3000", extraSecrets: [] });
   });
 
+  it("takes the host's PORT when SERVER_PORT is not set", () => {
+    expect(loadServerEnv({ ADMIN_PASSWORD: "x".repeat(12), PORT: "10000" }).port).toBe(10000);
+    expect(loadServerEnv({ ADMIN_PASSWORD: "x".repeat(12), PORT: "10000", SERVER_PORT: "9000" }).port).toBe(9000);
+  });
+
   it("refuses a missing or short ADMIN_PASSWORD without printing it", () => {
     expect(() => loadServerEnv({})).toThrow(ServerEnvError);
     try {

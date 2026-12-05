@@ -37,6 +37,8 @@ const schema = z.object({
 export function loadServerEnv(source: Record<string, string | undefined> = process.env): ServerEnv {
   // Empty strings mean "unset", as in .env.example.
   const cleaned = Object.fromEntries(Object.entries(source).filter(([, v]) => v !== undefined && v !== ""));
+  // Hosts such as Render assign the port in PORT; SERVER_PORT, when set, wins.
+  if (cleaned["SERVER_PORT"] === undefined && cleaned["PORT"] !== undefined) cleaned["SERVER_PORT"] = cleaned["PORT"];
   const r = schema.safeParse(cleaned);
   if (!r.success) {
     const names = [...new Set(r.error.issues.map((i) => String(i.path[0])))];

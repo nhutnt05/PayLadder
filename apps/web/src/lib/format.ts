@@ -106,3 +106,9 @@ export function capPercent(spent: string | null, limit: string): number | null {
 export function formatBps(bps: number): string {
   return `${bps} bps (${(bps / 100).toString()}%)`;
 }
+
+/** Who did an audited action: the signed-in wallet (data.by) when there is one, else the actor ("admin", "agent"). */
+export function auditBy(e: { actor: string; data: Record<string, unknown> }): string {
+  const by = e.data?.["by"];
+  return typeof by === "string" && /^0x[0-9a-fA-F]{40}$/.test(by) ? `${by.slice(0, 6)}…${by.slice(-4)}` : e.actor;
+}

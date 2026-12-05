@@ -159,6 +159,12 @@ export default function DocsPage() {
               <li className="flex gap-2">
                 <Icon name="check" className="mt-1 h-4 w-4 shrink-0 text-brand-600" />
                 <span>
+                  Access to your organisation&apos;s workspace: the owner adds your wallet address to the list of authorized wallets.
+                </span>
+              </li>
+              <li className="flex gap-2">
+                <Icon name="check" className="mt-1 h-4 w-4 shrink-0 text-brand-600" />
+                <span>
                   <B>USD₮ on Celo</B> in that wallet for the payments you plan to make.
                 </span>
               </li>
@@ -182,7 +188,7 @@ export default function DocsPage() {
             <Steps
               items={[
                 <>
-                  Open the <Link href="/console" className="link">dashboard</Link>.
+                  Open the <Link href="/console" className="link">dashboard</Link> and click <B>Connect wallet &amp; sign in</B>. Your wallet asks you to sign a message: this proves the address is yours. It is not a transaction, costs no fee and moves no funds.
                 </>,
                 <>
                   Click <B>Connect wallet</B> in the top-right corner. If you have several wallets installed, choose one.

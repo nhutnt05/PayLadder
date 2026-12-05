@@ -1,5 +1,6 @@
 // Fastify app factory. No listen() here: tests use app.inject(), server.ts binds the port.
 import cors from "@fastify/cors";
+import { requestContext } from "./requestContext.js";
 import type { PrismaClient } from "@prisma/client";
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
 import { ADMIN_HEADER, passwordMatches } from "./auth.js";
@@ -110,6 +111,13 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     if (!passwordMatches(req.headers[ADMIN_HEADER], opts.adminPassword)) {
       return reply.code(401).send({ error: { code: "unauthorized", message: `sign in with an owner wallet, or send the ${ADMIN_HEADER} header` } });
     }
+  });
+
+  // Runs after the auth hook: the rest of the request (routes, appendAudit) sees the signed-in wallet.
+  app.addHook("onRequest", (req, _reply, done) => {
+    const s = walletAuth.session(bearerToken(req.headers.authorization));
+    if (s) requestContext.run({ by: s.address }, done);
+    else done();
   });
 
   app.get("/health", async () => ({ ok: true }));

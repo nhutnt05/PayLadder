@@ -4,7 +4,7 @@ import { useApi } from "@/components/auth";
 import { Icon } from "@/components/icons";
 import { Badge, EmptyState, ErrorBox, errorText, PageTitle, useLoad } from "@/components/ui";
 import { TOKEN_DECIMALS, type AuditEvent, type Obligation } from "@/lib/api";
-import { celoscanTx, formatBase, formatIct, formatUtc, LOCAL_KEYS, USDT_KEYS } from "@/lib/format";
+import { auditBy, celoscanTx, formatBase, formatIct, formatUtc, LOCAL_KEYS, USDT_KEYS } from "@/lib/format";
 import { downloadXlsx } from "@/lib/xlsx";
 
 type Page = { items: AuditEvent[]; nextBefore: number | null };
@@ -78,7 +78,7 @@ export default function AuditPage() {
           e.id,
           formatIct(e.ts),
           e.ts.slice(0, 19).replace("T", " "),
-          e.actor,
+          typeof e.data?.["by"] === "string" ? `${e.actor} (${String(e.data["by"])})` : e.actor,
           e.action.replace(/_/g, " ").toLowerCase(),
           e.refType ? `${e.refType} #${e.refId ?? ""}` : "",
           amountsText(e.data, symbol),
@@ -156,7 +156,7 @@ export default function AuditPage() {
                     <td className="space-y-1">
                       <Badge tone={ACTION_TONE(e.action)}>{e.action}</Badge>
                       <div className="flex flex-wrap gap-1">
-                        <span className="muted text-xs">{e.actor}</span>
+                        <span className="muted text-xs" title={typeof e.data?.["by"] === "string" ? String(e.data["by"]) : undefined}>{auditBy(e)}</span>
                         {/* Only rows that record a send (live) or a skipped send (dry run) carry the badge. */}
                         {e.actor === "agent" && (!e.dryRun || e.action === "SKIPPED_DRY_RUN") &&
                           (e.dryRun ? <Badge tone="blue">dry run</Badge> : <Badge tone="indigo">live</Badge>)}

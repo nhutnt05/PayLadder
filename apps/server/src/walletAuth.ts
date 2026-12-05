@@ -80,7 +80,7 @@ export class WalletAuth {
     if (!this.enabled) throw new WalletAuthError("not_configured", "wallet sign-in is not configured: set OWNER_ADDRESSES in .env and restart the server");
     if (!isAddress(address, { strict: false })) throw new WalletAuthError("invalid_address", "not an address");
     const addr = getAddress(address);
-    if (!this.owners.has(addr)) throw new WalletAuthError("not_owner", `${addr} is not an owner of this console (OWNER_ADDRESSES)`);
+    if (!this.owners.has(addr)) throw new WalletAuthError("not_owner", `${addr} is not authorized for this workspace. Switch to an authorized account in your wallet, or ask the owner to add this address.`);
     this.#purge();
     const now = this.#now();
     const nonce = generateSiweNonce();

@@ -8,7 +8,7 @@ import { PaymentActions, PaymentStatus, PaymentTimeline, paymentAmount, usePayme
 import { CopyButton, EmptyState, ErrorBox, PageTitle, Skeleton, useLoad } from "@/components/ui";
 import { WalletRequirement } from "@/components/wallet";
 import type { AuditEvent, WalletPayment } from "@/lib/api";
-import { formatIct, formatUtc } from "@/lib/format";
+import { auditBy, formatIct, formatUtc } from "@/lib/format";
 
 function Row({ k, children }: { k: string; children: ReactNode }) {
   return (
@@ -143,7 +143,7 @@ export default function PaymentDetailsPage() {
                       <span className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full bg-brand-500 ring-4 ring-white" />
                       <p className="text-sm font-medium text-slate-900">{e.action.replace(/^WALLET_PAYMENT_/, "").replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase())}</p>
                       <p className="text-xs text-slate-500" title={formatUtc(e.ts)}>
-                        {formatIct(e.ts)} · by {e.actor}
+                        {formatIct(e.ts)} · by {auditBy(e)}
                       </p>
                       {e.txHash && (
                         <a className="link mono text-xs" href={`https://celoscan.io/tx/${e.txHash}`} target="_blank" rel="noreferrer">

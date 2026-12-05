@@ -126,6 +126,19 @@ describe("wallet sign-in over HTTP", () => {
     expect(ev!.data).not.toContain(token);
   });
 
+  it("an action taken by a signed-in wallet records that wallet in the audit log; scripts do not", async () => {
+    const { token } = await signIn();
+    const body = { name: "Audit by test", country: "VN", address: stranger.address, token: "USDT", external: false };
+    const r = await ctx.app.inject({ method: "POST", url: "/api/v1/recipients", headers: { authorization: `Bearer ${token}` }, payload: body });
+    expect(r.statusCode).toBe(201);
+    const ev = await ctx.prisma.auditEvent.findFirst({ where: { action: "RECIPIENT_CREATED" }, orderBy: { id: "desc" } });
+    expect(JSON.parse(ev!.data).by).toBe(owner.address);
+    const r2 = await ctx.app.inject({ method: "POST", url: "/api/v1/recipients", headers: AUTH, payload: { ...body, name: "Audit by script" } });
+    expect(r2.statusCode).toBe(201);
+    const ev2 = await ctx.prisma.auditEvent.findFirst({ where: { action: "RECIPIENT_CREATED" }, orderBy: { id: "desc" } });
+    expect(JSON.parse(ev2!.data).by).toBeUndefined();
+  });
+
   it("a made-up token is 401, and logout ends a real one", async () => {
     const fake = await ctx.app.inject({ method: "GET", url: "/api/v1/settings", headers: { authorization: `Bearer ${"f".repeat(64)}` } });
     expect(fake.statusCode).toBe(401);

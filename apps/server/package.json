@@ -19,6 +19,8 @@
     "dev": "prisma generate && prisma migrate deploy && tsx watch src/server.ts",
     "start": "prisma migrate deploy && node dist/server.js",
     "build": "prisma generate && tsc -p tsconfig.build.json",
+    "build:postgres": "node scripts/postgres-schema.mjs && prisma generate --schema prisma/postgres/schema.prisma && tsc -p tsconfig.build.json",
+    "start:postgres": "prisma db push --schema prisma/postgres/schema.prisma --skip-generate && prisma db execute --schema prisma/postgres/schema.prisma --file prisma/postgres/triggers.sql && node dist/server.js",
     "typecheck": "prisma generate && tsc -p tsconfig.json --noEmit",
     "test": "prisma generate && vitest run",
     "engine:once": "tsx src/engine-once.ts"

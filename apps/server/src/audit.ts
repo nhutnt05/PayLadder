@@ -2,6 +2,7 @@
 // audit rows, and SQLite triggers (init migration) abort any UPDATE/DELETE that tries.
 import type { AuditEvent, PrismaClient } from "@prisma/client";
 import type { AuditActor } from "./domain.js";
+import { requestContext } from "./requestContext.js";
 
 /** Anything with the auditEvent delegate: the client or a $transaction client. */
 export type AuditWriter = Pick<PrismaClient, "auditEvent">;
@@ -22,14 +23,19 @@ export function toJsonText(value: unknown): string {
   return JSON.stringify(value ?? {}, (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v));
 }
 
+const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
 export async function appendAudit(db: AuditWriter, e: AuditInput): Promise<AuditEvent> {
+  // An owner action taken by a signed-in wallet records that wallet as `by`.
+  const by = e.actor === "admin" ? requestContext.getStore()?.by : undefined;
+  const data = by && (e.data === undefined || isPlainObject(e.data)) ? { ...(e.data ?? {}), by } : e.data;
   return db.auditEvent.create({
     data: {
       actor: e.actor,
       action: e.action,
       refType: e.refType ?? null,
       refId: e.refId === undefined ? null : String(e.refId),
-      data: toJsonText(e.data),
+      data: toJsonText(data),
       txHash: e.txHash ?? null,
       dryRun: e.dryRun ?? true,
     },

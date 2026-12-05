@@ -12,11 +12,12 @@
 |---|---|
 | Build, typecheck, tests (`pnpm -r build && pnpm -r test`) | green: **788 tests** (core 133, chain 101, altana 58, erc8004 48, textile 47, sandbox 11, server 262, web 44, scripts 84) |
 | Public app | https://payladder-chi.vercel.app (Vercel) + https://payladder-api.onrender.com (Render, PostgreSQL); wallet sign-in (SIWE) for `OWNER_ADDRESSES`; payout agent **off** online |
-| Wallet `0xaC9309a1C6C150D98111AfffF851D07AD650CB5E` on Celo mainnet (read-only) | **≈ 1.198 CELO, 0.1 USD₮** (5 Dec, after the ERC-8004 tx) |
+| Wallet `0xaC9309a1C6C150D98111AfffF851D07AD650CB5E` on Celo mainnet (read-only) | **≈ 1.187 CELO, 0 USD₮** (5 Dec, after the ERC-8004 tx and the 0.1 USD₮ team transfer) |
 | Mainnet signing path | **direct mode** on the owner's machine: the wallet's own key, plain tagged transactions, gas only. No Altana session on mainnet (≈ 20 CELO KeyStore fees not affordable, Q-INT-6) |
 | ERC-8004 registration | **done: agent #10269**, tx [`0x9f513a16…9236`](https://celoscan.io/tx/0x9f513a1617ea62efecbeda681660797d3c8a176c14efcafdefaa4896fc959236), receipt success, tag `payladder,celo_1cf70e86ddb2` verified, `ownerOf(10269)` = the wallet ([evidence](evidence/2026-12-05T14-01-54-266Z-erc8004-mainnet.json)) |
 | Payout dry run | Textile firm RFQ minimum 1,449.048 cNGN; at 1,450 cNGN Textile needs **1.000382 USD₮** in the wallet (Q-TX-11) |
-| Tagged mainnet payouts | **none** (blocked: wallet holds 0.1 USD₮; no named recipient yet) |
+| Tagged USD₮ transfer | 0.1 USD₮ to a **team-owned** wallet `0x9019…0051`, tx [`0x860dd2ed…66a6`](https://celoscan.io/tx/0x860dd2ed71805f4a86505cdbb3356bb80b7a058e5a90dc26fa3cc3c237a866a6), receipt success, tag `payladder,celo_1cf70e86ddb2` verified ([evidence](evidence/2026-12-05T15-37-34Z-usdt-transfer-team-wallet.json)). A test transfer: no Textile conversion, not an independent user |
+| Tagged mainnet payouts (Textile conversion to an independent recipient) | **none** (blocked: wallet holds 0 USD₮; no named recipient yet) |
 | Public test sandbox `/try` (Celo Sepolia) | built and tested on a fake chain. **Mocks not deployed: faucet `0x2b82DC93C1a72162cdFdB5E84270bc088c2D7711` has 0 S-CELO**; off on the public host (`FEATURE_SANDBOX=false`) |
 
 ## 2. Go-live sequence, direct mode (owner machine; every step that sends needs the owner's explicit yes)

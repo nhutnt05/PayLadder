@@ -81,6 +81,7 @@ Payout flow (Altana session path): preview → owner approves a maximum → firm
 | Registration tx | [`0x9f513a1617ea62efecbeda681660797d3c8a176c14efcafdefaa4896fc959236`](https://celoscan.io/tx/0x9f513a1617ea62efecbeda681660797d3c8a176c14efcafdefaa4896fc959236) | receipt `success`, block 84,578,558, from `0xaC93…CB5E`, fee 0.0404 CELO |
 | Attribution on that tx | `payladder,celo_1cf70e86ddb2` (ERC-8021 suffix) | `verifyTag` → `tagVerified: true` |
 | Evidence file | [docs/evidence/2026-12-05T14-01-54-266Z-erc8004-mainnet.json](docs/evidence/2026-12-05T14-01-54-266Z-erc8004-mainnet.json) | |
+| Tagged USD₮ transfer (test, to a **team-owned** wallet) | 0.1 USD₮ to `0x9019…0051`, tx [`0x860dd2ed…66a6`](https://celoscan.io/tx/0x860dd2ed71805f4a86505cdbb3356bb80b7a058e5a90dc26fa3cc3c237a866a6) | receipt `success`, Transfer log 0.1 USD₮, tag `payladder,celo_1cf70e86ddb2` verified ([evidence](docs/evidence/2026-12-05T15-37-34Z-usdt-transfer-team-wallet.json)). No Textile conversion; not an independent user |
 
 
 After the first payouts, `pnpm tsx scripts/gen-evidence.ts [--verify-pages]` writes `docs/EVIDENCE.md` and per-payout pages from the audit log. It re-checks every transaction on Celo and refuses to write one that is not tag-verified.

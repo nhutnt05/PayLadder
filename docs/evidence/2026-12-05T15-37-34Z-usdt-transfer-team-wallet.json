@@ -1,0 +1,18 @@
+{
+  "at": "2026-12-05T15:37:34.000Z",
+  "network": "mainnet",
+  "chainId": 42220,
+  "kind": "tagged USD₮ transfer (no Textile conversion)",
+  "recipientClass": "team-owned wallet (test transfer, NOT an independent user)",
+  "from": "0xaC9309a1C6C150D98111AfffF851D07AD650CB5E",
+  "to": "0x901999461cB4ecF9d971458A6aaf4bFbEbbB0051",
+  "token": "USD₮ 0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e",
+  "amount": { "base": "100000", "decimals": 6, "display": "0.1 USD₮" },
+  "tx": "0x860dd2ed71805f4a86505cdbb3356bb80b7a058e5a90dc26fa3cc3c237a866a6",
+  "celoscan": "https://celoscan.io/tx/0x860dd2ed71805f4a86505cdbb3356bb80b7a058e5a90dc26fa3cc3c237a866a6",
+  "receipt": { "status": "success", "block": 84584296, "gasUsed": 56803 },
+  "transferLog": { "from": "0xaC9309a1C6C150D98111AfffF851D07AD650CB5E", "to": "0x901999461cB4ecF9d971458A6aaf4bFbEbbB0051", "value": "100000" },
+  "tagVerified": true,
+  "codes": ["payladder", "celo_1cf70e86ddb2"],
+  "checkedWith": "packages/chain verifyTag + eth_getTransactionReceipt on forno.celo.org, 2026-12-05"
+}

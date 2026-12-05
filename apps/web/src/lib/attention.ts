@@ -2,6 +2,7 @@
 // it is unit-tested without a browser. Worst first.
 import type { Status } from "./api";
 import { formatUsdt } from "./format";
+import { agentOffByDesign } from "./ux";
 
 export type AttentionTone = "red" | "amber";
 
@@ -53,7 +54,7 @@ export function attention(s: Status, nowMs: number): Attention[] {
       detail: `The session expired on ${new Date(sess.expiresAt).toISOString().slice(0, 16).replace("T", " ")} UTC.`,
       next: `Grant a new session with a later expiry. ${GRANT}`,
     });
-  } else if (!sess && s.engine.kind === "off") {
+  } else if (!sess && s.engine.kind === "off" && !agentOffByDesign(s.engine)) {
     const noSession = /session/i.test(s.engine.disabledReason ?? s.sessionError ?? "");
     out.push({
       key: "off",

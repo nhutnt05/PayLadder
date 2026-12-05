@@ -130,6 +130,16 @@ export function setupSteps(input: { recipients: number; obligations: Pick<Obliga
   ];
 }
 
+/** First-run checklist when the AI agent is not enabled: the wallet-payment path. */
+export function walletSetupSteps(input: { recipients: number; walletConnected: boolean; payments: { status: string }[] }): SetupStep[] {
+  return [
+    { key: "recipient", title: "Add a recipient", detail: "Name, country and the Celo address they sent you. Payments go to saved recipients only.", href: "/recipients", done: input.recipients > 0 },
+    { key: "wallet", title: "Connect your wallet", detail: "MetaMask or another browser wallet on Celo, holding USD₮ and a little CELO for fees.", href: "/wallet", done: input.walletConnected },
+    { key: "payment", title: "Create a payment", detail: "Enter the amount. The AI review checks it against your rules before you create it.", href: "/payments", done: input.payments.length > 0 },
+    { key: "confirmed", title: "Sign and confirm", detail: "Sign in your wallet. PayLadder checks the receipt on Celo and marks it Confirmed.", href: "/transactions", done: input.payments.some((p) => p.status === "CONFIRMED") },
+  ];
+}
+
 type Payout = Status["recentPayouts"][number];
 
 /**
@@ -151,8 +161,16 @@ export function receiptText(p: Payout, engineKind: Status["engine"]["kind"]): st
   return lines.join("\n");
 }
 
+/** The payout agent was switched off on purpose (ENGINE_MODE=off, e.g. the hosted app keeps no agent key). Not a problem to fix. */
+export function agentOffByDesign(e: Status["engine"]): boolean {
+  return e.kind === "off" && e.disabledReason === "ENGINE_MODE=off";
+}
+
+export const AGENT_OFF_TEXT = "Recurring AI agent payouts are not enabled in this workspace. Payments you sign with your wallet work normally.";
+
 /** Human engine label for the header. */
 export function engineLabel(e: Status["engine"]): { text: string; tone: "gray" | "blue" | "indigo" | "red"; hint: string } {
+  if (agentOffByDesign(e)) return { text: "Agent payouts off", tone: "gray", hint: AGENT_OFF_TEXT };
   if (e.kind === "off") return { text: "Engine off", tone: "gray", hint: e.disabledReason ?? "not configured" };
   if (e.kind === "fake") return { text: e.dryRun ? "Simulation · dry run" : "Simulation", tone: "indigo", hint: "Fake engine: prices and transactions are simulated. No money moves." };
   return e.dryRun

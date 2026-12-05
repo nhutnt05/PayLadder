@@ -37,8 +37,9 @@ export async function computeInsights(deps: AppDeps): Promise<Insight[]> {
 
   // System state.
   if (s.paused) out.push({ id: "paused", severity: "warning", category: "system", title: "Payments are paused", detail: "The agent does not prepare or execute payouts, and new wallet payments are refused, until you resume.", href: "/policies" });
-  if (deps.engine.kind === "off") {
-    out.push({ id: "engine-off", severity: "info", category: "system", title: "The payout agent is not running", detail: deps.engine.disabledReason ?? "No engine is configured. Wallet payments still work.", href: "/console" });
+  // Switched off on purpose (ENGINE_MODE=off, e.g. the hosted app keeps no agent key): nothing to fix, no finding.
+  if (deps.engine.kind === "off" && deps.engine.disabledReason !== "ENGINE_MODE=off") {
+    out.push({ id: "engine-off", severity: "info", category: "system", title: "The payout agent is not running", detail: `${deps.engine.disabledReason ?? "No engine is configured"}. Wallet payments still work.`, href: "/dashboard" });
   }
   const alerts = await prisma.auditEvent.findMany({ where: { action: { in: [...ALERT_ACTIONS] }, ts: { gte: new Date(now.getTime() - DAY_MS) } }, orderBy: { id: "desc" }, take: 5 });
   for (const a of alerts) {

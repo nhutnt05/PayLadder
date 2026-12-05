@@ -72,6 +72,11 @@ describe("dashboard attention (D4-C1)", () => {
     expect(a!.next).toMatch(/grant-session\.ts/);
   });
 
+  it("agent switched off on purpose (ENGINE_MODE=off, hosted app): no warning, nothing to fix", () => {
+    const out = attention(status({ session: null, engine: { kind: "off", disabledReason: "ENGINE_MODE=off", dryRun: true, flags: { DRY_RUN: true, MAINNET_ARMED: false } } }), NOW);
+    expect(out.find((a) => a.key === "off")).toBeUndefined();
+  });
+
   it("cap reached today: names the obligation and the time until the 00:00 UTC reset", () => {
     const [a] = attention(status({ alerts: [ev("SESSION_LIMIT", "2026-12-05T08:00:00Z", { data: { error: "spending limit does not cover this.\nstack" } })] }), NOW);
     expect(a).toMatchObject({ key: "limit", tone: "amber" });

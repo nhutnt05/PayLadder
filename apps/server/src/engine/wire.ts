@@ -116,7 +116,17 @@ export function engineHandleFromEnv(o: EngineEnvOptions): EngineHandle {
   const mode = env["ENGINE_MODE"] || (env["ENGINE_ENABLED"] === "false" ? "off" : "real");
   const sched = (ex: Executor) => new Scheduler(ex, o.prisma, { log: (m) => o.log?.(`engine: ${m}`) });
 
-  if (mode === "off") return { kind: "off", disabledReason: "ENGINE_MODE=off", flags };
+  if (mode === "off") {
+    // Off on purpose (e.g. the hosted app holds no agent key). With ALTANA_WALLET_ADDRESS set, the
+    // treasury balance is still read (read-only RPC, no key) so the dashboard can show it.
+    try {
+      const c = loadChainEnv(env);
+      const pc = createNetworkPublicClient("mainnet", c.CELO_RPC_URL);
+      return { kind: "off", disabledReason: "ENGINE_MODE=off", walletAddress: c.ALTANA_WALLET_ADDRESS, chain: new ViemChainReader(pc, { attributionCode: c.ATTRIBUTION_CODE }), flags };
+    } catch {
+      return { kind: "off", disabledReason: "ENGINE_MODE=off", flags };
+    }
+  }
   if (mode === "fake") {
     const armed = env["FAKE_ARMED"] === "true";
     const f = createFakeEngine({ prisma: o.prisma, armed, ...(o.log ? { log: o.log } : {}) });

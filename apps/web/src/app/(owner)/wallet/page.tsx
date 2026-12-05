@@ -7,6 +7,7 @@ import { AddressChip, Badge, CopyButton, EmptyState, ErrorBox, PageTitle, Skelet
 import { CELO_CHAIN_ID, networkName, useWallet } from "@/components/wallet";
 import type { Status } from "@/lib/api";
 import { celoscanAddress, formatBase, formatIct, formatUsdt } from "@/lib/format";
+import { agentOffByDesign } from "@/lib/ux";
 
 const LABEL: Record<string, string> = { USDT: "USD₮ · digital dollar", cNGN: "cNGN · Nigerian naira", IDRX: "IDRX · Indonesian rupiah", wARS: "wARS · Argentine peso", wBRL: "wBRL · Brazilian real", wMXN: "wMXN · Mexican peso", wCOP: "wCOP · Colombian peso" };
 
@@ -173,7 +174,7 @@ export default function WalletPage() {
             <div className="rounded-lg bg-slate-50 px-4 py-3">
               <dt className="text-xs text-slate-500">Agent</dt>
               <dd className="mt-1 text-sm">
-                {status.data.engine.kind === "off" ? "Not running" : status.data.engine.dryRun ? "Running (test mode, nothing sent)" : "Running"}
+                {status.data.engine.kind === "off" ? (agentOffByDesign(status.data.engine) ? "Not enabled" : "Not running") : status.data.engine.dryRun ? "Running (test mode, nothing sent)" : "Running"}
               </dd>
             </div>
           </dl>

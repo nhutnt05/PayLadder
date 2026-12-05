@@ -113,3 +113,13 @@ describe("formatTyped", () => {
     expect(formatTyped("12", undefined)).toBe("12");
   });
 });
+
+describe("walletSetupSteps (AI agent not enabled)", () => {
+  it("walks recipient -> wallet -> payment -> confirmed", async () => {
+    const { walletSetupSteps } = await import("../src/lib/ux.js");
+    expect(walletSetupSteps({ recipients: 0, walletConnected: false, payments: [] }).map((s) => s.done)).toEqual([false, false, false, false]);
+    const all = walletSetupSteps({ recipients: 1, walletConnected: true, payments: [{ status: "AWAITING_SIGNATURE" }, { status: "CONFIRMED" }] });
+    expect(all.map((s) => s.done)).toEqual([true, true, true, true]);
+    expect(all.map((s) => s.href)).toEqual(["/recipients", "/wallet", "/payments", "/transactions"]);
+  });
+});

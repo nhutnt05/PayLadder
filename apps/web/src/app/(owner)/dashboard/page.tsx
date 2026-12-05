@@ -30,10 +30,10 @@ import {
   When,
 } from "@/components/ui";
 import { tokenBalance, useWallet } from "@/components/wallet";
-import { settingsWithMode, type Insights, type Obligation, type Recipient, type Settings, type Status, type TransactionRow } from "@/lib/api";
+import { settingsWithMode, type Insights, type Obligation, type Recipient, type Settings, type Status, type TransactionRow, type WalletPayment } from "@/lib/api";
 import { attention, type Attention } from "@/lib/attention";
 import { capPercent, celoscanAddress, countdown, formatBase, formatBps, formatIct, formatUsdt, shortAddress } from "@/lib/format";
-import { engineLabel, receiptText, relative, setupSteps } from "@/lib/ux";
+import { agentOffByDesign, engineLabel, receiptText, relative, setupSteps, walletSetupSteps } from "@/lib/ux";
 
 const PENDING = new Set(["PENDING_APPROVAL", "AWAITING_SIGNATURE", "PROCESSING"]);
 
@@ -120,17 +120,19 @@ export default function Dashboard() {
           </Link>
         )}
         {s && <ModeControl mode={s.mode} onChanged={reload} />}
-        <button className="btn" onClick={tick} disabled={busy || !s || s.engine.kind === "off"} title="Run one payout-agent pass now instead of waiting up to 60 s">
-          <Icon name={busy ? "refresh" : "play"} className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} />
-          {busy ? "Running…" : "Run agent now"}
-        </button>
+        {!(s && agentOffByDesign(s.engine)) && (
+          <button className="btn" onClick={tick} disabled={busy || !s || s.engine.kind === "off"} title="Run one payout-agent pass now instead of waiting up to 60 s">
+            <Icon name={busy ? "refresh" : "play"} className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} />
+            {busy ? "Running…" : "Run agent now"}
+          </button>
+        )}
         <Link href="/payments" className="btn-primary">
           <Icon name="send" className="h-4 w-4" /> Send payment
         </Link>
       </PageTitle>
       <ErrorBox error={error} />
       {s && <AttentionList items={attention(s, now)} />}
-      {s && recipients.data && obligations.data && <GettingStarted recipients={recipients.data.items.length} obligations={obligations.data.items} payouts={s.recentPayouts.length} />}
+      {s && recipients.data && obligations.data && <GettingStarted recipients={recipients.data.items.length} obligations={obligations.data.items} payouts={s.recentPayouts.length} agentOff={agentOffByDesign(s.engine)} />}
 
       {/* Balances */}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -522,7 +524,7 @@ function SessionCard({ s, now }: { s: Status | null; now: number }) {
   return (
     <Kpi label="Agent permission" icon="shield">
       {!sess ? (
-        <p className="muted mt-2 text-sm">{!s ? "Loading…" : (s.sessionError ?? "No session loaded.")}</p>
+        <p className="muted mt-2 text-sm">{!s ? "Loading…" : agentOffByDesign(s.engine) ? "Not enabled. Wallet payments work normally." : (s.sessionError ?? "No session loaded.")}</p>
       ) : (
         <>
           <div className="mt-1 flex items-center gap-2">
@@ -721,10 +723,15 @@ function RecentPayouts({ s }: { s: Status }) {
 }
 
 /** First-run checklist. Hidden once every step is done, or when the owner dismisses it. */
-function GettingStarted(props: { recipients: number; obligations: Obligation[]; payouts: number }) {
+function GettingStarted(props: { recipients: number; obligations: Obligation[]; payouts: number; agentOff: boolean }) {
   const [hidden, setHidden] = useState(true);
   useEffect(() => setHidden(localStorage.getItem("payladder.setup.hidden") === "1"), []);
-  const steps = setupSteps(props);
+  const wallet = useWallet();
+  const payments = useLoad<{ items: WalletPayment[] }>(props.agentOff ? "/payments" : null);
+  if (props.agentOff && !payments.data) return null;
+  const steps = props.agentOff
+    ? walletSetupSteps({ recipients: props.recipients, walletConnected: !!wallet.address, payments: payments.data?.items ?? [] })
+    : setupSteps(props);
   const done = steps.filter((x) => x.done).length;
   if (hidden || done === steps.length) return null;
   const next = steps.find((x) => !x.done);
@@ -733,7 +740,7 @@ function GettingStarted(props: { recipients: number; obligations: Obligation[]; 
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 font-semibold">
-            <Icon name="sparkle" className="h-4 w-4 text-indigo-500" /> Get your first payout out
+            <Icon name="sparkle" className="h-4 w-4 text-indigo-500" /> {props.agentOff ? "Send your first payment" : "Get your first payout out"}
           </h2>
           <p className="muted text-sm">
             {done} of {steps.length} done

@@ -39,9 +39,17 @@ export interface OwnerEnv {
   flags: SafetyFlags;
 }
 
-/** Parses .env.owner text. Errors name the variable, never its value. */
-export function parseOwnerEnv(text: string): OwnerEnv {
+/**
+ * Parses .env.owner text. Errors name the variable, never its value.
+ * `overrides` = DRY_RUN / MAINNET_ARMED from the command's own environment: they win over the file for
+ * that one run, so arming never needs an edit to .env.owner. Only those two names are taken.
+ */
+export function parseOwnerEnv(text: string, overrides: Record<string, string | undefined> = {}): OwnerEnv {
   const raw = Object.fromEntries(Object.entries(parseEnv(text)).filter(([, v]) => v !== ""));
+  for (const k of ["DRY_RUN", "MAINNET_ARMED"] as const) {
+    const v = overrides[k];
+    if (v !== undefined && v !== "") raw[k] = v;
+  }
   const parsed = ownerEnvSchema.safeParse(raw);
   if (!parsed.success) {
     throw new Error(
@@ -66,7 +74,7 @@ export function loadOwnerEnv(path = OWNER_ENV_PATH): OwnerEnv {
   if (!existsSync(path)) {
     throw new Error(`${path} not found. Copy .env.owner.example to ${path} and fill it in (owner machine only).`);
   }
-  return parseOwnerEnv(readFileSync(path, "utf8"));
+  return parseOwnerEnv(readFileSync(path, "utf8"), { DRY_RUN: process.env["DRY_RUN"], MAINNET_ARMED: process.env["MAINNET_ARMED"] });
 }
 
 export interface OwnerContext {

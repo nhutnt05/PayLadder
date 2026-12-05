@@ -90,6 +90,16 @@ describe("parseOwnerEnv", () => {
     });
   });
 
+  it("the command's DRY_RUN / MAINNET_ARMED win over the file for that run (both directions, nothing else)", () => {
+    expect(parseOwnerEnv(good, { DRY_RUN: "false", MAINNET_ARMED: "true" }).flags).toEqual({ DRY_RUN: false, MAINNET_ARMED: true });
+    expect(parseOwnerEnv(`${good}DRY_RUN=false
+MAINNET_ARMED=true
+`, { DRY_RUN: "true" }).flags).toEqual({ DRY_RUN: true, MAINNET_ARMED: true });
+    expect(parseOwnerEnv(good, { DRY_RUN: "", MAINNET_ARMED: undefined }).flags).toEqual({ DRY_RUN: true, MAINNET_ARMED: false });
+    expect(parseOwnerEnv(good, { OWNER_ADMIN_KEY: `0x${"cd".repeat(32)}` } as Record<string, string>).OWNER_ADMIN_KEY).toBe(KEY);
+    expect(() => parseOwnerEnv(good, { DRY_RUN: "flase" })).toThrow(/DRY_RUN/);
+  });
+
   it("reads optional wallet, RPC and the arm switches", () => {
     const env = parseOwnerEnv(
       `${good}ALTANA_WALLET_ADDRESS=0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e\nCELO_RPC_URL=https://forno.celo.org\nDRY_RUN=false\nMAINNET_ARMED=true\n`,

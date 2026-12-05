@@ -9,7 +9,7 @@ These scripts hold the **admin key** of the Altana wallet. Run them on the **own
 | `revoke-session.ts` | Yes (unless `--dry-run`) | Revokes that session in one transaction and archives the files to `.session/revoked/`. |
 | `register-agent.ts` | Yes (unless `--dry-run`) | Registers the wallet's ERC-8004 identity with a **tagged** `execute` (1 transaction; agentURI = the GitHub raw URL of `docs/agent-card.json`). |
 
-Every real grant or revoke needs `DRY_RUN=false` **and** `MAINNET_ARMED=true` in `.env.owner`, on Sepolia as well. `--dry-run` only asks the relay for a price quote. It signs and sends nothing.
+Every real grant or revoke needs `DRY_RUN=false` **and** `MAINNET_ARMED=true`, on Sepolia as well: either in `.env.owner`, or on the command line for one run only (`DRY_RUN=false MAINNET_ARMED=true pnpm tsx …`), which wins over the file for those two names. `--dry-run` only asks the relay for a price quote. It signs and sends nothing.
 
 ## Rules
 

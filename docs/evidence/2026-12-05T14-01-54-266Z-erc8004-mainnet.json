@@ -1,0 +1,20 @@
+{
+  "at": "2026-12-05T14:01:54.269Z",
+  "network": "mainnet",
+  "chainId": 42220,
+  "wallet": "0xaC9309a1C6C150D98111AfffF851D07AD650CB5E",
+  "registry": "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
+  "agentUri": "https://raw.githubusercontent.com/nhutnt05/PayLadder/main/docs/agent-card.json",
+  "path": "direct",
+  "register": {
+    "tx": "0x9f513a1617ea62efecbeda681660797d3c8a176c14efcafdefaa4896fc959236",
+    "celoscan": "https://celoscan.io/tx/0x9f513a1617ea62efecbeda681660797d3c8a176c14efcafdefaa4896fc959236",
+    "tagVerified": true,
+    "codes": [
+      "payladder",
+      "celo_1cf70e86ddb2"
+    ]
+  },
+  "agentId": "10269",
+  "agentPage": "https://8004scan.io/agents/celo/10269"
+}

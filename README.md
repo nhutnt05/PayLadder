@@ -75,18 +75,6 @@ Payout flow (Altana session path): preview → owner approves a maximum → firm
 
 **Direct mode.** Because the Altana wallet is EIP-7702, the wallet address *is* the admin key's EOA ([Altana docs](https://docs.altana.network/use-cases/7-onboard-from-browser-wallets)). `WALLET_MODE=direct` lets that key send the same tagged calls as plain transactions, paying gas only. Limits are then checked **off-chain** before signing. That protects against agent mistakes, not against a stolen key. The server refuses direct mode unless it runs on loopback (the owner's own machine). The ERC-8004 registration used this path.
 
-## Hackathon compliance
-
-| Requirement | Implementation | Tests | Mainnet evidence | Remaining |
-|---|---|---|---|---|
-| Runs on Celo mainnet | chain 42220 everywhere, chain id checked | unit | ERC-8004 tx below | payout |
-| Tagged onchain activity (`celo_1cf70e86ddb2`) | shared senders + browser payments; `verifyTag` after mining | unit, guard tests | ERC-8004 tx: tag verified | tagged payouts |
-| ERC-8004 identity from the agent wallet | `register-agent.ts --direct` | unit + mainnet dry run | **#10269** ✔ | — |
-| Real FX conversion on Textile | RFQ v2 client, quote guards | unit, mocks | previews only | ≥ 1 conversion (≈ 1.0004 USD₮ minimum) |
-| Payout to a named independent recipient | onboarding rules, recipient consent fields | unit | none | real recipient + payout |
-| Altana wallet + session key under owner's limits | grant/revoke CLI, session wallet, signing guard | unit, mocks | wallet only | session grant (≈ 20 CELO), demo-attack run |
-| Repeat use by independent users | wallet payments for authorized wallets | unit, Anvil mainnet-fork E2E | none | real users |
-
 ## Mainnet evidence
 
 | Item | Value | Verified |
@@ -95,9 +83,7 @@ Payout flow (Altana session path): preview → owner approves a maximum → firm
 | Registration tx | [`0x9f513a1617ea62efecbeda681660797d3c8a176c14efcafdefaa4896fc959236`](https://celoscan.io/tx/0x9f513a1617ea62efecbeda681660797d3c8a176c14efcafdefaa4896fc959236) | receipt `success`, block 84,578,558, from `0xaC93…CB5E`, fee 0.0404 CELO |
 | Attribution on that tx | `payladder,celo_1cf70e86ddb2` (ERC-8021 suffix) | `verifyTag` → `tagVerified: true` |
 | Evidence file | [docs/evidence/2026-12-05T14-01-54-266Z-erc8004-mainnet.json](docs/evidence/2026-12-05T14-01-54-266Z-erc8004-mainnet.json) | |
-| Textile conversion tx | **none yet** | |
-| Recipient payout tx | **none yet** | |
-| Altana session grant / revoke | **none yet** | |
+
 
 After the first payouts, `pnpm tsx scripts/gen-evidence.ts [--verify-pages]` writes `docs/EVIDENCE.md` and per-payout pages from the audit log. It re-checks every transaction on Celo and refuses to write one that is not tag-verified.
 
@@ -128,31 +114,6 @@ pnpm --filter @payladder/web dev       # console on http://localhost:3000 (no si
 ```
 
 No chain needed for a demo: start the server with `ENGINE_MODE=fake FAKE_ARMED=true`. Owner CLI ([scripts/owner/README.md](scripts/owner/README.md)): `create-wallet`, `register-agent`, `grant-session`, `revoke-session`, `export-session-secrets`. Each is dry run unless `DRY_RUN=false MAINNET_ARMED=true` (in `.env.owner` or on the command line for one run). Read-only pre-payout checks: `pnpm tsx scripts/preflight.ts <obligationId>`.
-
-## Deploy (Vercel + Render)
-
-Full guide: [docs/DEPLOY.md](docs/DEPLOY.md).
-- **Render** (Blueprint [render.yaml](render.yaml)): `payladder-api` + `payladder-db` (PostgreSQL; tables and audit triggers created on start). Set `OWNER_ADDRESSES`, `WEB_ORIGIN`, `ATTRIBUTION_CODE`, `ALTANA_WALLET_ADDRESS`. Defaults: `ENGINE_MODE=off`, `DRY_RUN=true`, `MAINNET_ARMED=false`, `FEATURE_SANDBOX=false`.
-- **Vercel** (root `apps/web`): `NEXT_PUBLIC_API_URL` = the Render URL; optional `NEXT_PUBLIC_CELO_RPC_URL`.
-- **Agent payouts online** stay off until an Altana session is granted. Then add `AGENT_SESSION_JSON_B64` and `AGENT_SESSION_KEY` as Render secrets (never files, never the owner key), dry-run first, and arm only with the owner's approval ([docs/SIGNING.md](docs/SIGNING.md) §5).
-
-## Status
-
-| Area | Implemented | Unit tested | Mock / fork tested | Sepolia | Mainnet dry run | Executed on mainnet |
-|---|---|---|---|---|---|---|
-| Money math, planner, state machine | ✔ | ✔ | — | — | — | — |
-| Textile client + quote guards | ✔ | ✔ | ✔ fake Textile | — | ✔ firm quote reached balance check | previews only |
-| Payout engine (scheduler, executor, reconcile) | ✔ | ✔ | ✔ fakes | — | — | ✘ |
-| Altana session wallet, grant / revoke CLI | ✔ | ✔ | ✔ fake | ✘ | fee read from contract ([Q-ALT-12](docs/03_OPEN_QUESTIONS.md)) | ✘ (wallet created only) |
-| Direct mode | ✔ | ✔ | ✔ | — | ✔ | ✔ used for ERC-8004 |
-| ERC-8004 registration | ✔ | ✔ | — | — | ✔ | **✔ #10269** |
-| Signing guard + hosted session secrets | ✔ | ✔ | ✔ | — | — | ✘ (agent off online) |
-| Wallet payments (browser wallet, receipt check) | ✔ | ✔ | ✔ Anvil mainnet fork (21 scenarios) | — | — | ✘ |
-| Console, policies, approvals, audit, export, assistant | ✔ | ✔ | ✔ browser E2E (24 scenarios) | — | — | live on public URL |
-| Compromised-agent demo | ✔ | ✔ | ✔ | ✘ | — | ✘ |
-| Test sandbox `/try` (Celo Sepolia mocks) | ✔ | ✔ | ✔ fake chain | ✘ mocks not deployed (faucet unfunded) | — | — |
-
-Tests on 5 Dec 2026: core 133 · chain 101 · altana 58 · erc8004 48 · textile 47 · sandbox 11 · server 262 · web 44 · scripts 84.
 
 ## Repository
 
